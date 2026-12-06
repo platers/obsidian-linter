@@ -30,6 +30,8 @@ export class MarkdownTableFormatter {
   private columnWidths: number[];
   private outputTable: string;
   private startOfLine: string;
+  // whether each separator cell starts and/or ends with an alignment colon (e.g. :--- , :---: , ---:)
+  private separatorColons: {left: boolean, right: boolean}[];
   static formatTable: string;
 
 
@@ -38,6 +40,7 @@ export class MarkdownTableFormatter {
     this.columnWidths = [];
     this.outputTable = '';
     this.startOfLine = '';
+    this.separatorColons = [];
   }
 
   private getColumnWidths() {
@@ -75,9 +78,15 @@ export class MarkdownTableFormatter {
       for (let col_i = 0, col_l = rowColumns.length; col_i < col_l; col_i++) {
         this.cells[row_i][col_i] = rowColumns[col_i].trim();
 
-        // If it's the separator row, parse down the dashes
+        // If it's the separator row, parse down the dashes and remember the alignment colons
+        // so that they can be put back on the outer edges of the separator cell on output
         if (row_i === 1) {
-          this.cells[row_i][col_i] = this.cells[row_i][col_i].replace(/-+/g, '-');
+          const separatorCell = this.cells[row_i][col_i];
+          this.separatorColons[col_i] = {
+            left: separatorCell.startsWith(':'),
+            right: separatorCell.length > 1 && separatorCell.endsWith(':'),
+          };
+          this.cells[row_i][col_i] = separatorCell.replace(/^:|:$/g, '').replace(/-+/g, '-');
         }
       }
     }
@@ -89,6 +98,7 @@ export class MarkdownTableFormatter {
       for (let row_i = 0, row_l = this.cells.length; row_i < row_l; row_i++) {
         this.cells[row_i].shift();
       }
+      this.separatorColons.shift();
     }
 
     this.getColumnWidths();
@@ -177,9 +187,13 @@ export class MarkdownTableFormatter {
     this.outputTable += startOflineContent;
 
     // Separator
-    this.outputTable += '|-';
-    this.outputTable += this.cells[1].join('-|-');
-    this.outputTable += '-|\n';
+    // an alignment colon takes the place of the dash on the outer edge of the cell it belongs to
+    this.outputTable += '|';
+    this.outputTable += this.cells[1].map((cell, col_i) => {
+      const colons = this.separatorColons[col_i];
+      return (colons?.left ? ':' : '-') + cell + (colons?.right ? ':' : '-');
+    }).join('|');
+    this.outputTable += '|\n';
 
     for (let row_i = 2, row_l = this.cells.length; row_i < row_l; row_i++) {
       this.outputTable += startOflineContent;
