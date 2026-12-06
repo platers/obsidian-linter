@@ -132,5 +132,35 @@ ruleTest({
         | a           | b |
       `,
     },
+    // accounts for https://github.com/platers/obsidian-linter/issues/1682
+    {
+      testName: 'Make sure that column alignment colons in the separator row stay on their side of the dashes when the table is aligned',
+      before: dedent`
+        | Left | Centre | Right | Default |
+        | :--- | :---: | ---: | --- |
+        | A longer value | A longer value | A longer value | A longer value |
+        | x | x | x | x |
+      `,
+      after: dedent`
+        | Left           | Centre         | Right          | Default        |
+        |:---------------|:--------------:|---------------:|----------------|
+        | A longer value | A longer value | A longer value | A longer value |
+        | x              | x              | x              | x              |
+      `,
+    },
+    // accounts for https://github.com/platers/obsidian-linter/issues/1682
+    {
+      testName: 'Make sure that a table with alignment colons in a blockquote and narrow columns keeps valid separator cells',
+      before: dedent`
+        > | a | b | c |
+        > |:-|:-:|-:|
+        > | 1 | 2 | 3 |
+      `,
+      after: dedent`
+        > | a | b | c |
+        > |:--|:-:|--:|
+        > | 1 | 2 | 3 |
+      `,
+    },
   ],
 });
