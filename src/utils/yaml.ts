@@ -224,8 +224,13 @@ function findKeyColon(line: string, keyStartInLine: number,): number {
       continue;
     }
 
+    // a colon ends a block key only when whitespace or the end of the line follows it, so the key in
+    // `dc:identifier: value` is `dc:identifier`, not `dc`
     if (character === ':') {
-      return index;
+      const next = line[index + 1];
+      if (next === undefined || next === ' ' || next === '\t' || next === '\r') {
+        return index;
+      }
     }
   }
 
