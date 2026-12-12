@@ -26,28 +26,34 @@ export default class AlignTable extends RuleBuilder<AlignTableOptions> {
   apply(text: string, options: AlignTableOptions, protectedRanges: ProtectedRanges): string {
     const projection = protectedRanges.projection();
     const tablePositions = getAllTablesInText(projection.text);
-    let formatedTable: string;
-    let fmt: MarkdownTableFormatter;
 
     if (tablePositions.length === 0) {
       return text;
     }
 
-    let projectedText = projection.text;
-    for (const tablePosition of tablePositions) {
-      const tableText = projectedText.substring(tablePosition.startIndex, tablePosition.endIndex);
-      const startOfLine = projectedText.substring(getStartOfLineIndex(projectedText, tablePosition.startIndex), tablePosition.startIndex);
-
-      fmt = new MarkdownTableFormatter();
-      formatedTable = fmt.formatTable(tableText, startOfLine);
-      projectedText = projectedText.replace(tableText, () => formatedTable);
-    }
-
     const replacements: textReplacement[] = [];
-    for (const edit of getEditsBetween(projection.text, projectedText)) {
-      const range = projection.editRangeToSource(edit);
-      if (range) {
-        replacements.push({ ...range, value: edit.value });
+    for (const tablePosition of tablePositions) {
+      const tableText = projection.text.substring(tablePosition.startIndex, tablePosition.endIndex);
+      const startOfLine = projection.text.substring(getStartOfLineIndex(projection.text, tablePosition.startIndex), tablePosition.startIndex);
+      const fmt = new MarkdownTableFormatter();
+      const formattedTable = fmt.formatTable(tableText, startOfLine, (cell, offset) => {
+        const startIndex = projection.projectionToSource(tablePosition.startIndex + offset);
+        const endIndex = projection.projectionToSource(tablePosition.startIndex + offset + cell.length);
+        if (startIndex === undefined || endIndex === undefined) {
+          return cell;
+        }
+
+        return text.substring(startIndex, endIndex);
+      });
+
+      for (const edit of getEditsBetween(tableText, formattedTable)) {
+        const range = projection.editRangeToSource({
+          startIndex: tablePosition.startIndex + edit.startIndex,
+          endIndex: tablePosition.startIndex + edit.endIndex,
+        });
+        if (range) {
+          replacements.push({ ...range, value: edit.value });
+        }
       }
     }
 
