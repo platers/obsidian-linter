@@ -69,8 +69,7 @@ export function lintText(runOptions: RunLinterRulesOptions): string {
   const disabledRuleText = getTextInLanguage('logs.disabled-text');
   const extraOptions = {
     fileCreatedTime: runOptions.fileInfo.createdAtFormatted,
-    // YAML UID reads the note's created date from the key YAML Timestamp writes it to
-    dateCreatedKey: YamlTimestamp.getRuleOptions(runOptions.settings).dateCreatedKey,
+    fileCreatedTimestamp: runOptions.fileInfo.createdAtMs,
     fileModifiedTime: runOptions.fileInfo.modifiedAtFormatted,
     fileName: runOptions.fileInfo.name,
     locale: runOptions.momentLocale,
@@ -410,6 +409,7 @@ export function createRunLinterRulesOptions(text: string, file: TFile = null, mo
       name: file ? file.basename : '',
       createdAtFormatted: createdAtTime,
       modifiedAtFormatted: modifiedAtTime,
+      createdAtMs: createdAt.valueOf(),
     },
     settings: settings,
     skipFile: false,

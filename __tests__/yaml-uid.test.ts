@@ -2,10 +2,10 @@ import YamlUid, { isUsableUid, uuidV4, uuidV7, UidFormatValues } from '../src/ru
 import dedent from 'ts-dedent';
 import moment from 'moment';
 import { ruleTest } from './common';
-import { removeYamlSection } from '../src/utils/yaml';
 
 const fixedUid = (uid: string) => (_format: UidFormatValues, _getTimestampMs: () => number) => uid;
-const echoTimestamp = (_format: UidFormatValues, getTimestampMs: () => number) => String(getTimestampMs());
+// prefixed so that the written value stays a string when the rule parses the result
+const echoTimestamp = (_format: UidFormatValues, getTimestampMs: () => number) => `t${getTimestampMs()}`;
 const echoFormat = (format: UidFormatValues, _getTimestampMs: () => number) => format;
 
 ruleTest({
@@ -200,65 +200,43 @@ ruleTest({
       },
     },
     {
-      testName: 'The created date supplies the timestamp, read from the configured created key',
+      testName: 'The file\'s created time supplies the timestamp',
       before: dedent`
         ---
-        created: 2026-05-21T23:00:00Z
+        title: A note
         ---
         # Title
       `,
       after: dedent`
         ---
-        created: 2026-05-21T23:00:00Z
-        uid: 1779404400000
+        title: A note
+        uid: t1788912000000
         ---
         # Title
       `,
       options: {
-        dateCreatedKey: 'created',
         fileCreatedTime: '2026-09-09T00:00:00Z',
         generateUid: echoTimestamp,
       },
     },
     {
-      testName: 'The file system created time is used when the note has no created date',
+      testName: 'A file created time that does not parse falls back to the current time',
       before: dedent`
         ---
-        title: No created date here
+        title: A note
         ---
         # Title
       `,
       after: dedent`
         ---
-        title: No created date here
-        uid: 1788912000000
+        title: A note
+        uid: t1716197400000
         ---
         # Title
       `,
       options: {
-        dateCreatedKey: 'created',
-        fileCreatedTime: '2026-09-09T00:00:00Z',
-        generateUid: echoTimestamp,
-      },
-    },
-    {
-      testName: 'An unparseable created date falls back rather than producing a broken id',
-      before: dedent`
-        ---
-        created: not a date
-        ---
-        # Title
-      `,
-      after: dedent`
-        ---
-        created: not a date
-        uid: 1788912000000
-        ---
-        # Title
-      `,
-      options: {
-        dateCreatedKey: 'created',
-        fileCreatedTime: '2026-09-09T00:00:00Z',
+        fileCreatedTime: 'not a date',
+        currentTime: moment('2024-05-20T09:30:00Z'),
         generateUid: echoTimestamp,
       },
     },
@@ -428,23 +406,23 @@ ruleTest({
       },
     },
     {
-      testName: 'A created date before 1970 falls back instead of aborting the lint of the file',
+      testName: 'A file created time before 1970 falls back to the current time',
       before: dedent`
         ---
-        created: 1965-01-01T00:00:00Z
+        title: A note
         ---
         # Title
       `,
       after: dedent`
         ---
-        created: 1965-01-01T00:00:00Z
-        uid: 1788912000000
+        title: A note
+        uid: t1716197400000
         ---
         # Title
       `,
       options: {
-        dateCreatedKey: 'created',
-        fileCreatedTime: '2026-09-09T00:00:00Z',
+        fileCreatedTime: '1965-01-01T00:00:00Z',
+        currentTime: moment('2024-05-20T09:30:00Z'),
         generateUid: echoTimestamp,
       },
     },
@@ -555,7 +533,7 @@ ruleTest({
       after: dedent`
         ---
         title: A note
-        uid: 1716197400000
+        uid: t1716197400000
         ---
         # Title
       `,
@@ -606,19 +584,19 @@ describe('yaml-uid', () => {
     expect(() => uuidV7(0x1000000000000)).toThrow(TypeError);
   });
 
-  it('does not throw out of apply for a created date outside the UUIDv7 range', () => {
+  it('does not throw out of apply for a file created time outside the UUIDv7 range', () => {
     const rule = YamlUid.getRule();
 
-    expect(() => rule.apply('---\ncreated: 1965-01-01T00:00:00Z\n---\n# Title\n', {
-      dateCreatedKey: 'created',
+    expect(() => rule.apply('---\ntitle: A note\n---\n# Title\n', {
+      fileCreatedTime: '1965-01-01T00:00:00Z',
       uidKey: 'uid',
       format: 'uuid-v7',
       replaceInvalidValues: false,
     })).not.toThrow();
   });
 
-  // every one of these was verified against the real YAML parser to lose the id, or to corrupt the
-  // note's other frontmatter, if it were written
+  // each of these keys, written as `<key>: <id>`, would not be read back as that one string key, so
+  // the rule must write nothing
   it.each([
     ['null', null],
     ['an empty string', ''],
@@ -632,6 +610,9 @@ describe('yaml-uid', () => {
     ['a tag marker', '!uid'],
     ['an anchor marker', '&uid'],
     ['a complex key marker', '? tag'],
+    ['an integer', '123'],
+    ['a boolean', 'true'],
+    ['a float', '1.5'],
   ])('writes nothing when the configured key is %s', (_label, badKey) => {
     const rule = YamlUid.getRule();
     const before = '---\nnote-id: aaaaaaaa-bbbb-4ccc-9ddd-eeeeeeeeeeee\n---\n# Title\n';
@@ -645,7 +626,7 @@ describe('yaml-uid', () => {
       });
     }).not.toThrow();
 
-    // no throw, and no second identity field invented under a key the vault may not use
+    // the note is left exactly as it was, with no new key added
     expect(after).toBe(before);
   });
 
@@ -661,9 +642,7 @@ describe('yaml-uid', () => {
     })).toBe(before);
   });
 
-  // every one of these leaves the note without an id, so every one must be filled in. A quoted
-  // empty string was silently skipped before, because this rule and yaml-title had grown two
-  // copies of "is it empty" and the copies disagreed.
+  // each of these values leaves the note without an id, so the rule must fill one in
   it.each([
     ['no value at all', '---\nuid:\n---\n# T\n'],
     ['whitespace only', '---\nuid:   \n---\n# T\n'],
@@ -676,7 +655,6 @@ describe('yaml-uid', () => {
       uidKey: 'uid',
       format: 'uuid-v7',
       replaceInvalidValues: false,
-      dateCreatedKey: 'created',
     });
 
     const written = /\nuid: (\S+)\n/.exec(after);
@@ -747,11 +725,46 @@ describe('yaml-uid', () => {
 
     expect(rule.apply(once, {})).toBe(once);
   });
-});
 
-// the rule writes under keys such as dc:identifier, so the section helpers must find the whole key
-describe('a colon inside the UID key', () => {
-  it('removes the whole section of a colon-namespaced key', () => {
-    expect(removeYamlSection('title: x\ndc:identifier: old\n', 'dc:identifier')).toBe('title: x\n');
+  it('writes nothing for a numeric key that is already in the note', () => {
+    const rule = YamlUid.getRule();
+    const before = '---\n123:\n---\n# Title\n';
+
+    expect(rule.apply(before, { uidKey: '123' })).toBe(before);
+  });
+
+  it('leaves flow-mapping frontmatter alone rather than break it', () => {
+    const rule = YamlUid.getRule();
+    const before = '---\n{title: a}\n---\n# Title\n';
+
+    expect(rule.apply(before, {})).toBe(before);
+  });
+
+  it('uses the numeric file created time before the formatted one', () => {
+    const rule = YamlUid.getRule();
+    const after = rule.apply('---\ntitle: A note\n---\n# Title\n', {
+      fileCreatedTimestamp: 1716197400000,
+      fileCreatedTime: '2026-09-09T00:00:00Z',
+      generateUid: echoTimestamp,
+    });
+
+    expect(after).toContain('\nuid: t1716197400000\n');
+  });
+
+  it('gets the file created time right in a locale whose digits are not Latin', () => {
+    const ctime = 1716197400000;
+    // the runner formats the created time in the user's locale; in Arabic it has Arabic-Indic
+    // digits and does not parse as ISO 8601, so the rule must use the numeric time
+    const createdAtFormatted = moment(ctime).locale('ar').format();
+    expect(moment(createdAtFormatted, moment.ISO_8601, true).isValid()).toBe(false);
+
+    const rule = YamlUid.getRule();
+    const after = rule.apply('---\ntitle: A note\n---\n# Title\n', {
+      fileCreatedTimestamp: ctime,
+      fileCreatedTime: createdAtFormatted,
+      generateUid: echoTimestamp,
+    });
+
+    expect(after).toContain(`\nuid: t${ctime}\n`);
   });
 });

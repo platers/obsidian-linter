@@ -2,7 +2,7 @@ import { moment } from 'obsidian';
 import { Options, RuleType } from '../rules';
 import RuleBuilder, { BooleanOptionBuilder, DropdownOptionBuilder, ExampleBuilder, OptionBuilderBase, TextOptionBuilder } from './rule-builder';
 import dedent from 'ts-dedent';
-import { parse } from 'yaml';
+import { isMap, isScalar, parseDocument } from 'yaml';
 import { getYamlSectionValue, initYAML, loadYAML, setYamlSection } from '../utils/yaml';
 import { yamlRegex } from '../utils/regex';
 
@@ -49,7 +49,7 @@ function isYamlConstruct(rawValue: string): boolean {
 }
 
 /**
- * Tells if `<key>: <value>` gives exactly one key that holds exactly that value. The YAML parser
+ * Tells if `<key>: <value>` gives exactly one string key that holds exactly that value. The YAML parser
  * decides, not a list of characters: `dc:identifier` is a valid key, while a key that starts with
  * `#`, `- `, `[`, `{`, `!`, `&` or `? ` would make the line a comment, a list item, a flow
  * collection, a tag, an anchor or a complex key.
@@ -61,17 +61,17 @@ function isWritableFrontmatterKey(key: string): boolean {
     return false;
   }
 
-  try {
-    // logLevel 'error' keeps the parser from printing a warning for a key such as `{uid` on every lint
-    const parsed = parse(`${key}: ${KEY_PROBE_VALUE}\n`, { logLevel: 'error' }) as unknown;
-    return parsed != null &&
-      typeof parsed === 'object' &&
-      !Array.isArray(parsed) &&
-      Object.keys(parsed).length === 1 &&
-      (parsed as Record<string, unknown>)[key] === KEY_PROBE_VALUE;
-  } catch {
+  // logLevel 'error' keeps the parser from printing a warning for a key such as `{uid` on every lint
+  const document = parseDocument(`${key}: ${KEY_PROBE_VALUE}\n`, { logLevel: 'error' });
+  if (document.errors.length > 0 || !isMap(document.contents) || document.contents.items.length !== 1) {
     return false;
   }
+
+  // the key must be the string itself: a key such as `123` or `true` parses as a number or a
+  // boolean, which the section helpers do not match, so the id would be written a second time
+  const pair = document.contents.items[0];
+  return isScalar(pair.key) && pair.key.value === key &&
+    isScalar(pair.value) && pair.value.value === KEY_PROBE_VALUE;
 }
 
 function bytesToUuid(bytes: Uint8Array): string {
@@ -152,11 +152,11 @@ class YamlUidOptions implements Options {
   fileCreatedTime?: string;
 
   /**
-   * The created date key of YAML Timestamp, filled in by the rules runner, so that a UUIDv7 can
-   * carry the date the note was created.
+   * The file's created time in milliseconds since the epoch. It is used before fileCreatedTime,
+   * since the formatted value uses the locale's digits and may not parse as ISO 8601.
    */
   @RuleBuilder.noSettingControl()
-  dateCreatedKey?: string = 'date created';
+  fileCreatedTimestamp?: number;
 
   @RuleBuilder.noSettingControl()
   currentTime?: moment.Moment;
@@ -234,33 +234,43 @@ export default class YamlUid extends RuleBuilder<YamlUidOptions> {
     }
 
     const generate = options.generateUid ?? defaultGenerateUid;
-    const uid = generate(options.format, () => this.getCreatedTimestamp(frontmatter, options));
+    const uid = generate(options.format, () => this.getCreatedTimestamp(options));
     const newYaml = setYamlSection(yaml, uidKey, ` ${uid}`, false);
+
+    // the section helpers work on block mappings; frontmatter in another style, such as a flow
+    // mapping, can come out broken, so the result must parse and hold the new id at the key
+    let written: Record<string, unknown>;
+    try {
+      written = loadYAML(newYaml);
+    } catch {
+      return originalText;
+    }
+
+    if (written == null || typeof written !== 'object' || Array.isArray(written) || written[uidKey] !== uid) {
+      return originalText;
+    }
 
     return text.replace(yamlMatch[0], () => `---\n${newYaml}---`);
   }
   /**
-   * Gets the time to put in a UUIDv7. The note's created date from YAML Timestamp comes first, so
-   * that an id added to an old note sorts by when the note was made, not by when it was linted.
-   * Then the file's created time, then the current time.
-   * @param {Record<string, unknown>} frontmatter - The parsed frontmatter
+   * Gets the time to put in a UUIDv7: the file's created time, then the current time.
    * @param {YamlUidOptions} options - The rule's options
    * @return {number} Milliseconds since the epoch
    */
-  getCreatedTimestamp(frontmatter: Record<string, unknown>, options: YamlUidOptions): number {
-    const createdValue = options.dateCreatedKey ? frontmatter[options.dateCreatedKey] : undefined;
-    const candidates = [createdValue, options.fileCreatedTime];
-    for (const candidate of candidates) {
-      let parsed: moment.Moment | null = null;
-      if (candidate instanceof Date) {
-        parsed = moment(candidate);
-      } else if (typeof candidate === 'string' && candidate.trim() !== '') {
-        parsed = moment(candidate.trim(), moment.ISO_8601, true);
-      }
+  getCreatedTimestamp(options: YamlUidOptions): number {
+    const candidates: number[] = [];
+    if (typeof options.fileCreatedTimestamp === 'number') {
+      candidates.push(options.fileCreatedTimestamp);
+    }
 
-      // a date before 1970 parses but does not fit in a UUIDv7, so it falls through to the next one
-      if (parsed != null && parsed.isValid() && fitsInUuidV7(parsed.valueOf())) {
-        return parsed.valueOf();
+    if (typeof options.fileCreatedTime === 'string' && options.fileCreatedTime.trim() !== '') {
+      candidates.push(moment(options.fileCreatedTime.trim(), moment.ISO_8601, true).valueOf());
+    }
+
+    for (const candidate of candidates) {
+      // a time before 1970 does not fit in a UUIDv7, so it falls through to the next one
+      if (fitsInUuidV7(candidate)) {
+        return candidate;
       }
     }
 
@@ -304,22 +314,23 @@ export default class YamlUid extends RuleBuilder<YamlUidOptions> {
         },
       }),
       new ExampleBuilder({
-        description: 'When `format = \'UUIDv7\'`, the id starts with the date the note was created. Note: the random part of the id in this example is all zeros.',
+        description: 'When `format = \'UUIDv7\'`, the id starts with the time the file was created. Note: the file in this example was created at 2024-05-20T09:30:00Z, and the random part of the id is all zeros.',
         before: dedent`
           ---
-          date created: 2024-05-20T09:30:00Z
+          title: My New Note
           ---
           # My New Note
         `,
         after: dedent`
           ---
-          date created: 2024-05-20T09:30:00Z
+          title: My New Note
           uid: 018f9556-1dc0-7000-8000-000000000000
           ---
           # My New Note
         `,
         options: {
           format: 'uuid-v7',
+          fileCreatedTime: '2024-05-20T09:30:00Z',
           generateUid: (_format: UidFormatValues, getTimestampMs: () => number) => uuidV7WithoutRandomBits(getTimestampMs()),
         },
       }),
@@ -379,7 +390,7 @@ export default class YamlUid extends RuleBuilder<YamlUidOptions> {
           },
           {
             value: 'uuid-v7',
-            description: 'A UUIDv7, which starts with the time the note was created, so that ids sort by age',
+            description: 'A UUIDv7, which starts with the time the file was created, so that ids sort by age',
           },
         ],
       }),

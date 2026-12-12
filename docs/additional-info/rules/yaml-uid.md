@@ -10,4 +10,4 @@ The Linter looks at one file at a time, so it cannot tell when two notes have th
 
 #### UUIDv7 Timestamps
 
-A UUIDv7 starts with a timestamp, so anyone who can see the id can read the time in it. The rule uses the date created value of YAML Timestamp when it is in ISO 8601 format, then the file's created time, then the current time.
+A UUIDv7 starts with a timestamp, so anyone who can see the id can read the time in it. The rule uses the file's created time, or the current time when that is not known.
