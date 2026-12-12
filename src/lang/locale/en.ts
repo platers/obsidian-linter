@@ -1047,7 +1047,7 @@ export default {
       },
       'preserve-existing-title': {
         'name': 'Preserve existing title',
-        'description': 'If set, a title key that already has a value is left alone and only an empty or missing title is filled in. A preserved title no longer follows changes to the first H1 or the filename.',
+        'description': 'If set, a title key that already has a value is left alone and only a missing or empty title is filled in. An empty string, `~`, `null` and a value that is only a comment count as empty. A preserved title no longer follows changes to the first H1 or the filename.',
       },
     },
   },

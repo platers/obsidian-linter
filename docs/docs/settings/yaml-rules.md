@@ -1569,7 +1569,7 @@ Inserts the title of the file into the YAML frontmatter. Gets the title based on
 | ---- | ----------- | ---------- | ------------- |
 | `Title key` | Which YAML key to use for title | N/A | `title` |
 | `Mode` | The method to use to get the title | `first-h1-or-filename-if-h1-missing`: Uses the first H1 in the file or the filename of the file if there is not H1<br/><br/>`filename`: Uses the filename as the title<br/><br/>`first-h1`: Uses the first H1 in the file as the title | `first-h1-or-filename-if-h1-missing` |
-| `Preserve existing title` | If set, a title key that already has a value is left alone and only an empty or missing title is filled in. A preserved title no longer follows changes to the first H1 or the filename. | N/A | false |
+| `Preserve existing title` | If set, a title key that already has a value is left alone and only a missing or empty title is filled in. An empty string, `~`, `null` and a value that is only a comment count as empty. A preserved title no longer follows changes to the first H1 or the filename. | N/A | false |
 
 
 

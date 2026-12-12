@@ -23,10 +23,13 @@ class YamlTitleOptions implements Options {
   preserveExistingTitle?: boolean = false;
 }
 
+const yamlNullValues = ['~', 'null', 'Null', 'NULL'];
+
 /**
- * True when the title key carries no content. An absent value, whitespace, and an explicitly empty
- * string in either quote style all count, since each leaves the note without a usable title. The
- * value is unquoted before the test so that quoting alone does not make an empty title look filled.
+ * True when the title key carries no content. An absent value, whitespace, a YAML null (`~`, `null`,
+ * or only a comment), and an explicitly empty string in either quote style all count, since each
+ * leaves the note without a usable title. The value is unquoted before the test so that quoting
+ * alone does not make an empty title look filled.
  * @param {string | null} rawValue The title key's value, as returned by `getYamlSectionValue`.
  * @return {boolean} True when the key has no usable value.
  */
@@ -36,6 +39,10 @@ function titleValueIsEmpty(rawValue: string | null): boolean {
   }
 
   const trimmedValue = rawValue.trim();
+  if (trimmedValue.startsWith('#') || yamlNullValues.includes(trimmedValue)) {
+    return true;
+  }
+
   const firstCharacter = trimmedValue[0];
   const unquoted = (firstCharacter === '"' || firstCharacter === '\'') && trimmedValue.endsWith(firstCharacter) && trimmedValue.length > 1 ?
     trimmedValue.slice(1, -1).trim() :
@@ -75,15 +82,17 @@ export default class YamlTitle extends RuleBuilder<YamlTitleOptions> {
     text = initYAML(text);
 
     return formatYAML(text, (text) => {
+      // when preserving, a title the author already filled in is left exactly as written. This runs
+      // before the regex below, which does not match a quoted key such as `"title":`, so that such a
+      // title is kept rather than added a second time. allowNestedKey is false so a same-named key
+      // nested under another cannot stand in for the title.
+      if (options.preserveExistingTitle && !titleValueIsEmpty(getYamlSectionValue(text, options.titleKey, false))) {
+        return text;
+      }
+
       const title_match_str = `\n${options.titleKey}:.*\n`;
       const title_match = new RegExp(title_match_str);
       if (title_match.test(text)) {
-        // when preserving, a title the author already filled in is left exactly as written.
-        // allowNestedKey is false so a same-named key nested under another cannot stand in for it.
-        if (options.preserveExistingTitle && !titleValueIsEmpty(getYamlSectionValue(text, options.titleKey, false))) {
-          return text;
-        }
-
         text = text.replace(
             title_match,
             escapeDollarSigns(`\n${options.titleKey}: ${title}\n`),

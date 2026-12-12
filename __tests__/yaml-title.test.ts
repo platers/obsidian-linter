@@ -646,6 +646,102 @@ ruleTest({
       options: {preserveExistingTitle: true, fileName: 'Filename'},
     },
     {
+      testName: 'Preserve existing title: leaves a title under a double-quoted key alone and adds no second key',
+      before: dedent`
+        ---
+        "title": My own title
+        ---
+        # Hello world
+      `,
+      after: dedent`
+        ---
+        "title": My own title
+        ---
+        # Hello world
+      `,
+      options: {preserveExistingTitle: true, fileName: 'Filename'},
+    },
+    {
+      testName: 'Preserve existing title: leaves a title under a single-quoted key alone and adds no second key',
+      before: dedent`
+        ---
+        'title': My own title
+        ---
+        # Hello world
+      `,
+      after: dedent`
+        ---
+        'title': My own title
+        ---
+        # Hello world
+      `,
+      options: {preserveExistingTitle: true, fileName: 'Filename'},
+    },
+    {
+      testName: 'Preserve existing title: fills in a title key whose value is a tilde null',
+      before: dedent`
+        ---
+        title: ~
+        ---
+        # Hello world
+      `,
+      after: dedent`
+        ---
+        title: Hello world
+        ---
+        # Hello world
+      `,
+      options: {preserveExistingTitle: true, fileName: 'Filename'},
+    },
+    {
+      testName: 'Preserve existing title: fills in a title key whose value is a null keyword',
+      before: dedent`
+        ---
+        title: null
+        ---
+        # Hello world
+      `,
+      after: dedent`
+        ---
+        title: Hello world
+        ---
+        # Hello world
+      `,
+      options: {preserveExistingTitle: true, fileName: 'Filename'},
+    },
+    {
+      testName: 'Preserve existing title: fills in a title key whose value is a value that is only a comment',
+      before: dedent`
+        ---
+        title: # to do
+        ---
+        # Hello world
+      `,
+      after: dedent`
+        ---
+        title: Hello world
+        ---
+        # Hello world
+      `,
+      options: {preserveExistingTitle: true, fileName: 'Filename'},
+    },
+    {
+      testName: 'Preserve existing title: leaves a title followed by a comment alone',
+      before: dedent`
+        ---
+        title: My own title # a comment
+        ---
+        # Hello world
+      `,
+      after: dedent`
+        ---
+        title: My own title # a comment
+        ---
+        # Hello world
+      `,
+      options: {preserveExistingTitle: true, fileName: 'Filename'},
+    },
+    {
       testName: 'Preserve existing title off: an existing title is still replaced',
       before: dedent`
         ---
