@@ -1015,49 +1015,50 @@ export default class LinterPlugin extends Plugin {
           const cachedValue = stripCr(await this.app.vault.cachedRead(file));
           const editorIsWholeFile = editorValue === cachedValue;
 
-          let oldText = '';
-          if (editorIsWholeFile) {
-            oldText = editorValue;
+          // lints the file as it is when the write happens, not an earlier read, since the file may have been written since then
+          const lintCurrentFileText = async () => {
+            await this.app.vault.process(file, (data: string) => {
+              const currentText = stripCr(data);
+              if (currentText === activeFileChangeInfo.originalText) {
+                logInfo(getTextInLanguage('logs.file-change-yaml-lint-skipped'));
+                return data;
+              }
 
-            let newText: string;
-            if (oldText != activeFileChangeInfo.originalText) {
               logInfo(getTextInLanguage('logs.file-change-yaml-lint-run'));
               try {
-                newText = runYAMLTimestampByItself(createRunLinterRulesOptions(oldText, file, this.momentLocale, this.settings, null));
+                return runYAMLTimestampByItself(createRunLinterRulesOptions(currentText, file, this.momentLocale, this.settings, null));
               } catch (error) {
                 handleLintError(file, error instanceof Error ? error : new Error(String(error)), userClickTimeout, getTextInLanguage('commands.lint-file.error-message') + ' \'{FILE_PATH}\'', false);
-                return;
+                return data;
               }
+            });
+          };
 
-              if (activeFileChangeInfo.markdownInfo instanceof MarkdownView) {
-                const markdownInfo = activeFileChangeInfo.markdownInfo;
-                const state = markdownInfo.getState();
-                if (state.mode === "source") {
-                  this.updateEditor(oldText, newText, editor);
-                } else {
-                  await this.app.vault.process(file, () => newText);
-                }
-              }
-            } else {
-              logInfo(getTextInLanguage('logs.file-change-yaml-lint-skipped'));
-            }
-          } else {
-            oldText = cachedValue;
+          if (editorIsWholeFile) {
+            const oldText = editorValue;
             if (oldText != activeFileChangeInfo.originalText) {
-              logInfo(getTextInLanguage('logs.file-change-yaml-lint-run'));
-
-              await this.app.vault.process(file, (data: string) => {
+              const markdownInfo = activeFileChangeInfo.markdownInfo;
+              if (markdownInfo instanceof MarkdownView && markdownInfo.getState().mode !== 'source') {
+                await lintCurrentFileText();
+              } else if (markdownInfo instanceof MarkdownView) {
                 logInfo(getTextInLanguage('logs.file-change-yaml-lint-run'));
+                let newText: string;
                 try {
-                  return runYAMLTimestampByItself(createRunLinterRulesOptions(oldText, file, this.momentLocale, this.settings, null));
+                  newText = runYAMLTimestampByItself(createRunLinterRulesOptions(oldText, file, this.momentLocale, this.settings, null));
                 } catch (error) {
                   handleLintError(file, error instanceof Error ? error : new Error(String(error)), userClickTimeout, getTextInLanguage('commands.lint-file.error-message') + ' \'{FILE_PATH}\'', false);
-                  return data;
+                  return;
                 }
-              });
+
+                this.updateEditor(oldText, newText, editor);
+              }
             } else {
               logInfo(getTextInLanguage('logs.file-change-yaml-lint-skipped'));
             }
+          } else if (cachedValue != activeFileChangeInfo.originalText) {
+            await lintCurrentFileText();
+          } else {
+            logInfo(getTextInLanguage('logs.file-change-yaml-lint-skipped'));
           }
         } finally {
           // clear the entry on every path, or the timer never runs for this file again

@@ -83,6 +83,35 @@ describe('yaml-timestamp update after a file change', () => {
     handleLintErrorMock.mockReset();
   });
 
+  it('lints the text vault.process hands it, not the earlier cached read, when the editor does not hold the whole file', async () => {
+    const { plugin, file, editor, processCalls } = setUpPlugin('stale cached text', 'editor text');
+
+    await plugin.createDebouncedFileUpdate()(file, editor);
+
+    expect(processCalls).toHaveLength(1);
+    expect(processCalls[0]('current text on disk')).toBe('linted(current text on disk)');
+  });
+
+  it('lints the text vault.process hands it when the note is shown in reading mode', async () => {
+    const { plugin, file, editor, processCalls } = setUpPlugin('editor text', 'editor text', 'text when the timer started', markdownView('preview'));
+
+    await plugin.createDebouncedFileUpdate()(file, editor);
+
+    expect(plugin.updateEditor).not.toHaveBeenCalled();
+    expect(processCalls).toHaveLength(1);
+    expect(processCalls[0]('current text on disk')).toBe('linted(current text on disk)');
+  });
+
+  it('writes nothing new when the file vault.process reads is back to the text it had when the timer started', async () => {
+    const { plugin, file, editor, processCalls } = setUpPlugin('stale cached text', 'editor text', 'original text');
+
+    await plugin.createDebouncedFileUpdate()(file, editor);
+
+    expect(processCalls).toHaveLength(1);
+    expect(processCalls[0]('original text')).toBe('original text');
+    expect(lintMock).not.toHaveBeenCalled();
+  });
+
   it('clears the file\'s timer entry when the rule throws, so the timer can run again', async () => {
     lintMock.mockImplementation(() => {
       throw new Error('invalid date');
