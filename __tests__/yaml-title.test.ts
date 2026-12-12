@@ -413,6 +413,254 @@ ruleTest({
         # Hello world
       `,
     },
+    {
+      testName: 'Preserve existing title: leaves a title that already has a value alone',
+      before: dedent`
+        ---
+        title: My own title
+        ---
+        # Hello world
+      `,
+      after: dedent`
+        ---
+        title: My own title
+        ---
+        # Hello world
+      `,
+      options: {preserveExistingTitle: true, fileName: 'Filename'},
+    },
+    {
+      testName: 'Preserve existing title: leaves a quoted title that already has a value alone',
+      before: dedent`
+        ---
+        title: "My own: title"
+        ---
+        # Hello world
+      `,
+      after: dedent`
+        ---
+        title: "My own: title"
+        ---
+        # Hello world
+      `,
+      options: {preserveExistingTitle: true, fileName: 'Filename'},
+    },
+    {
+      testName: 'Preserve existing title: leaves a multi-line title alone',
+      before: dedent`
+        ---
+        title: >
+          My own title
+        ---
+        # Hello world
+      `,
+      after: dedent`
+        ---
+        title: >
+          My own title
+        ---
+        # Hello world
+      `,
+      options: {preserveExistingTitle: true, fileName: 'Filename'},
+    },
+    {
+      testName: 'Preserve existing title: fills in a title key that has no value',
+      before: dedent`
+        ---
+        title:
+        ---
+        # Hello world
+      `,
+      after: dedent`
+        ---
+        title: Hello world
+        ---
+        # Hello world
+      `,
+      options: {preserveExistingTitle: true, fileName: 'Filename'},
+    },
+    {
+      testName: 'Preserve existing title: fills in a title key whose value is only whitespace',
+      before: '---\ntitle:   \n---\n# Hello world',
+      after: '---\ntitle: Hello world\n---\n# Hello world',
+      options: {preserveExistingTitle: true, fileName: 'Filename'},
+    },
+    {
+      testName: 'Preserve existing title: fills in a title key whose value is an empty double quoted string',
+      before: dedent`
+        ---
+        title: ""
+        ---
+        # Hello world
+      `,
+      after: dedent`
+        ---
+        title: Hello world
+        ---
+        # Hello world
+      `,
+      options: {preserveExistingTitle: true, fileName: 'Filename'},
+    },
+    {
+      testName: 'Preserve existing title: fills in a title key whose value is an empty single quoted string',
+      before: dedent`
+        ---
+        title: ''
+        ---
+        # Hello world
+      `,
+      after: dedent`
+        ---
+        title: Hello world
+        ---
+        # Hello world
+      `,
+      options: {preserveExistingTitle: true, fileName: 'Filename'},
+    },
+    {
+      testName: 'Preserve existing title: adds the title key when the frontmatter does not have one',
+      before: dedent`
+        ---
+        tags: test
+        ---
+        # Hello world
+      `,
+      after: dedent`
+        ---
+        tags: test
+        title: Hello world
+        ---
+        # Hello world
+      `,
+      options: {preserveExistingTitle: true, fileName: 'Filename'},
+    },
+    {
+      testName: 'Preserve existing title: a nested key of the same name does not count as the title',
+      before: dedent`
+        ---
+        book:
+          title: Some book
+        ---
+        # Hello world
+      `,
+      after: dedent`
+        ---
+        book:
+          title: Some book
+        title: Hello world
+        ---
+        # Hello world
+      `,
+      options: {preserveExistingTitle: true, fileName: 'Filename'},
+    },
+    {
+      testName: 'Preserve existing title: uses the configured title key',
+      before: dedent`
+        ---
+        name: My own title
+        ---
+        # Hello world
+      `,
+      after: dedent`
+        ---
+        name: My own title
+        ---
+        # Hello world
+      `,
+      options: {preserveExistingTitle: true, titleKey: 'name', fileName: 'Filename'},
+    },
+    {
+      testName: 'Preserve existing title: leaves a title continued on the next line alone',
+      before: dedent`
+        ---
+        title:
+          A title on the following line
+        ---
+        # Hello world
+      `,
+      after: dedent`
+        ---
+        title:
+          A title on the following line
+        ---
+        # Hello world
+      `,
+      options: {preserveExistingTitle: true, fileName: 'Filename'},
+    },
+    {
+      testName: 'Preserve existing title: leaves a literal block scalar title alone',
+      before: dedent`
+        ---
+        title: |
+          A block scalar title
+        ---
+        # Hello world
+      `,
+      after: dedent`
+        ---
+        title: |
+          A block scalar title
+        ---
+        # Hello world
+      `,
+      options: {preserveExistingTitle: true, fileName: 'Filename'},
+    },
+    {
+      testName: 'Preserve existing title: an empty nested key of the same name does not hide a filled title',
+      before: dedent`
+        ---
+        metadata:
+          title:
+        title: A title chosen by hand
+        ---
+        # Hello world
+      `,
+      after: dedent`
+        ---
+        metadata:
+          title:
+        title: A title chosen by hand
+        ---
+        # Hello world
+      `,
+      options: {preserveExistingTitle: true, fileName: 'Filename'},
+    },
+    {
+      testName: 'Preserve existing title: a filled nested key of the same name does not hide an empty title',
+      before: dedent`
+        ---
+        metadata:
+          title: Some unrelated nested text
+        title:
+        ---
+        # Hello world
+      `,
+      after: dedent`
+        ---
+        metadata:
+          title: Some unrelated nested text
+        title: Hello world
+        ---
+        # Hello world
+      `,
+      options: {preserveExistingTitle: true, fileName: 'Filename'},
+    },
+    {
+      testName: 'Preserve existing title off: an existing title is still replaced',
+      before: dedent`
+        ---
+        title: My own title
+        ---
+        # Hello world
+      `,
+      after: dedent`
+        ---
+        title: Hello world
+        ---
+        # Hello world
+      `,
+      options: {fileName: 'Filename'},
+    },
     { // accounts for https://github.com/platers/obsidian-linter/issues/1428
       testName: 'Unescapes H1 markdown special characters',
       before: dedent`
