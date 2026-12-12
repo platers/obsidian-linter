@@ -80,4 +80,6 @@ type FileInfo = {
   name: string,
   createdAtFormatted: string,
   modifiedAtFormatted: string,
+  // milliseconds since the epoch, which unlike the formatted value does not depend on the locale's digits
+  createdAtMs?: number,
 }

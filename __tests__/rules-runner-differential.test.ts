@@ -57,7 +57,8 @@ function settingsWithEveryRuleEnabled(): LinterSettings {
       }
     }
 
-    config.enabled = true;
+    // YAML UID writes a random id, so its output would differ on every run; its own tests cover it
+    config.enabled = rule.settingsKey !== 'yaml-uid';
     settings.ruleConfigs[rule.settingsKey] = config;
   }
 
