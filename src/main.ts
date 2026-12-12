@@ -1015,10 +1015,16 @@ export default class LinterPlugin extends Plugin {
           const cachedValue = stripCr(await this.app.vault.cachedRead(file));
           const editorIsWholeFile = editorValue === cachedValue;
 
-          // lints the file as it is when the write happens, not an earlier read, since the file may have been written since then
+          // lints the file as it is when the write happens, not an earlier read: the file may have been written
+          // since then, or be empty part way through a write from outside Obsidian, which must not get frontmatter added
           const lintCurrentFileText = async () => {
             await this.app.vault.process(file, (data: string) => {
               const currentText = stripCr(data);
+              if (currentText.trim() === '') {
+                logInfo(getTextInLanguage('logs.file-change-yaml-lint-skipped-empty'));
+                return data;
+              }
+
               if (currentText === activeFileChangeInfo.originalText) {
                 logInfo(getTextInLanguage('logs.file-change-yaml-lint-skipped'));
                 return data;
@@ -1034,7 +1040,9 @@ export default class LinterPlugin extends Plugin {
             });
           };
 
-          if (editorIsWholeFile) {
+          if (editorIsWholeFile && editorValue.trim() === '') {
+            logInfo(getTextInLanguage('logs.file-change-yaml-lint-skipped-empty'));
+          } else if (editorIsWholeFile) {
             const oldText = editorValue;
             if (oldText != activeFileChangeInfo.originalText) {
               const markdownInfo = activeFileChangeInfo.markdownInfo;

@@ -102,6 +102,17 @@ describe('yaml-timestamp update after a file change', () => {
     expect(processCalls[0]('current text on disk')).toBe('linted(current text on disk)');
   });
 
+  it('leaves a file alone that is empty when vault.process reads it', async () => {
+    const { plugin, file, editor, processCalls } = setUpPlugin('stale cached text', 'editor text');
+
+    await plugin.createDebouncedFileUpdate()(file, editor);
+
+    expect(processCalls).toHaveLength(1);
+    expect(processCalls[0]('')).toBe('');
+    expect(processCalls[0](' \n\t\n')).toBe(' \n\t\n');
+    expect(lintMock).not.toHaveBeenCalled();
+  });
+
   it('writes nothing new when the file vault.process reads is back to the text it had when the timer started', async () => {
     const { plugin, file, editor, processCalls } = setUpPlugin('stale cached text', 'editor text', 'original text');
 
@@ -110,6 +121,16 @@ describe('yaml-timestamp update after a file change', () => {
     expect(processCalls).toHaveLength(1);
     expect(processCalls[0]('original text')).toBe('original text');
     expect(lintMock).not.toHaveBeenCalled();
+  });
+
+  it('does not add frontmatter to an empty note shown in the editor', async () => {
+    const { plugin, file, editor, processCalls } = setUpPlugin('', '');
+
+    await plugin.createDebouncedFileUpdate()(file, editor);
+
+    expect(lintMock).not.toHaveBeenCalled();
+    expect(plugin.updateEditor).not.toHaveBeenCalled();
+    expect(processCalls).toHaveLength(0);
   });
 
   it('clears the file\'s timer entry when the rule throws, so the timer can run again', async () => {
