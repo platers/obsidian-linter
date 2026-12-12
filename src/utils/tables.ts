@@ -25,8 +25,13 @@ function computeWidth(str: string) {
   return width;
 }
 
+interface TableCell {
+  text: string;
+  width: number;
+}
+
 export class MarkdownTableFormatter {
-  private cells: string[][];
+  private cells: TableCell[][];
   private columnWidths: number[];
   private outputTable: string;
   private startOfLine: string;
@@ -47,7 +52,7 @@ export class MarkdownTableFormatter {
     this.columnWidths = [];
     for (let row_i = 0, row_l = this.cells.length; row_i < row_l; row_i++) {
       for (let col_i = 0, col_l = this.cells[row_i].length; col_i < col_l; col_i++) {
-        const strLen = computeWidth(this.cells[row_i][col_i]);
+        const strLen = this.cells[row_i][col_i].width;
         if (this.columnWidths[col_i] === undefined || this.columnWidths[col_i] < strLen) {
           this.columnWidths[col_i] = strLen;
         }
@@ -55,39 +60,55 @@ export class MarkdownTableFormatter {
     }
   }
 
-  private importTable(table: string) {
+  private importTable(table: string, getSourceCell: (cell: string, offset: number) => string) {
     const tableRows = table.split('\n');
+
+    let rowOffset = 0;
 
     // Remove leading empty lines
     while (tableRows[0].indexOf('|') === -1) {
+      rowOffset += tableRows[0].length + 1;
       tableRows.shift();
     }
 
     for (let row_i = 0, row_l = tableRows.length; row_i < row_l; row_i++) {
+      let cellOffset = rowOffset;
+      rowOffset += tableRows[row_i].length + 1;
       if (tableRows[row_i].indexOf('|') === -1) {
         continue;
       }
 
       // cleanup lines to help make sure things actual end up looking right in blockquote info
+      const rowLength = tableRows[row_i].length;
       tableRows[row_i] = this.trimStartOfLineContent(tableRows[row_i]);
+      cellOffset += rowLength - tableRows[row_i].length;
 
       this.cells[row_i] = [];
 
       const rowColumns = tableRows[row_i].split('|');
 
       for (let col_i = 0, col_l = rowColumns.length; col_i < col_l; col_i++) {
-        this.cells[row_i][col_i] = rowColumns[col_i].trim();
+        const rawCell = rowColumns[col_i];
+        const offset = cellOffset + rawCell.length - rawCell.trimStart().length;
+        cellOffset += rawCell.length + 1;
+        let cell = rawCell.trim();
+        let width: number;
 
         // If it's the separator row, parse down the dashes and remember the alignment colons
         // so that they can be put back on the outer edges of the separator cell on output
         if (row_i === 1) {
-          const separatorCell = this.cells[row_i][col_i];
           this.separatorColons[col_i] = {
-            left: separatorCell.startsWith(':'),
-            right: separatorCell.length > 1 && separatorCell.endsWith(':'),
+            left: cell.startsWith(':'),
+            right: cell.length > 1 && cell.endsWith(':'),
           };
-          this.cells[row_i][col_i] = separatorCell.replace(/^:|:$/g, '').replace(/-+/g, '-');
+          cell = cell.replace(/^:|:$/g, '').replace(/-+/g, '-');
+          width = computeWidth(cell);
+        } else {
+          // Measure the original content, but keep the projection token for formatting.
+          width = computeWidth(getSourceCell(cell, offset));
         }
+
+        this.cells[row_i][col_i] = { text: cell, width };
       }
     }
 
@@ -119,7 +140,7 @@ export class MarkdownTableFormatter {
     for (let row_i = 0, row_l = this.cells.length; row_i < row_l; row_i++) {
       for (let col_i = 0, col_l = this.columnWidths.length; col_i < col_l; col_i++) {
         if (typeof this.cells[row_i][col_i] === 'undefined') {
-          this.cells[row_i][col_i] = '';
+          this.cells[row_i][col_i] = { text: '', width: 0 };
         }
       }
     }
@@ -165,24 +186,24 @@ export class MarkdownTableFormatter {
     for (let row_i = 0, row_l = this.cells.length; row_i < row_l; row_i++) {
       const padChar = (row_i !== 1) ? ' ' : '-';
       for (let col_i = 0, col_l = this.cells[row_i].length; col_i < col_l; col_i++) {
-        const strLen = computeWidth(this.cells[row_i][col_i]);
+        const strLen = this.cells[row_i][col_i].width;
         if (strLen < this.columnWidths[col_i]) {
-          this.cells[row_i][col_i] += padChar.repeat(this.columnWidths[col_i] - strLen);
+          this.cells[row_i][col_i].text += padChar.repeat(this.columnWidths[col_i] - strLen);
         }
       }
     }
   }
 
-  public formatTable(table: string, startOflineContent: string) {
+  public formatTable(table: string, startOflineContent: string, getSourceCell: (cell: string, offset: number) => string = (cell) => cell) {
     this.startOfLine = startOflineContent;
-    this.importTable(table);
+    this.importTable(table, getSourceCell);
     this.getColumnWidths();
     this.addMissingCellColumns();
     this.padCellsForOutput();
 
     // Header
     this.outputTable = '| ';
-    this.outputTable += this.cells[0].join(' | ');
+    this.outputTable += this.cells[0].map((cell) => cell.text).join(' | ');
     this.outputTable += ' |\n';
     this.outputTable += startOflineContent;
 
@@ -191,14 +212,14 @@ export class MarkdownTableFormatter {
     this.outputTable += '|';
     this.outputTable += this.cells[1].map((cell, col_i) => {
       const colons = this.separatorColons[col_i];
-      return (colons?.left ? ':' : '-') + cell + (colons?.right ? ':' : '-');
+      return (colons?.left ? ':' : '-') + cell.text + (colons?.right ? ':' : '-');
     }).join('|');
     this.outputTable += '|\n';
 
     for (let row_i = 2, row_l = this.cells.length; row_i < row_l; row_i++) {
       this.outputTable += startOflineContent;
       this.outputTable += '| ';
-      this.outputTable += this.cells[row_i].join(' | ');
+      this.outputTable += this.cells[row_i].map((cell) => cell.text).join(' | ');
       this.outputTable += ' |\n';
     }
 
