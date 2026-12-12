@@ -58,8 +58,8 @@ const mockedPlugins = [replace({
     'import { AbstractInputSuggest, App, Command } from \'obsidian\';': '',
     // remove the use of obsidian inside error helpers
     'import { Notice, TFile } from "obsidian";': '',
-    // remove use of moment and obsidian command
-    'import { Command, MarkdownView, moment } from \'obsidian\';': '',
+    // use standalone moment instead of Obsidian's moment export
+    'import { MarkdownView, moment } from \'obsidian\';': 'import moment from \'moment\';',
   },
   delimiters: ['', ''],
 })];
