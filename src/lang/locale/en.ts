@@ -1046,6 +1046,23 @@ export default {
         'description': 'The method to use to get the title',
       },
     },
+    // yaml-uid.ts
+    'yaml-uid': {
+      'name': 'YAML UID',
+      'description': 'Inserts a unique id (a UUID) into the YAML frontmatter when the note does not have one. An id that is already there is never changed.',
+      'uid-key': {
+        'name': 'UID key',
+        'description': 'Which YAML key to use for the unique id',
+      },
+      'format': {
+        'name': 'Format',
+        'description': 'The kind of UUID to make for a note that does not have an id',
+      },
+      'replace-invalid-values': {
+        'name': 'Replace invalid values',
+        'description': 'Also replace a value that is not a UUID, such as a template placeholder that was never filled in. A valid UUID of any version is never replaced, so changing the format does not change ids that are already there.',
+      },
+    },
   },
 
   // These are the string values in the UI for enum values and thus they do not follow the key format as used above
@@ -1093,6 +1110,9 @@ export default {
     'first-h1': 'First H1',
     'first-h1-or-filename-if-h1-missing': 'First H1 or Filename if H1 is Missing',
     'filename': 'Filename',
+    // yaml-uid.ts
+    'uuid-v4': 'UUIDv4',
+    'uuid-v7': 'UUIDv7',
     // settings-data.ts
     'never': 'Never',
     'after 5 seconds': 'After 5 seconds',
