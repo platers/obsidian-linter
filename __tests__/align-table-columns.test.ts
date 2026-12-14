@@ -162,5 +162,37 @@ ruleTest({
         > | 1 | 2 | 3 |
       `,
     },
+    // accounts for https://github.com/platers/obsidian-linter/issues/1677
+    {
+      testName: 'Preserve surrounding document content when a table contains prefix and suffix replacement patterns',
+      before: dedent`
+        Text before the table.
+
+        \`\`\`javascript
+        console.log("Hello");
+        \`\`\`
+
+        | Pattern | Value |
+        | --- | --- |
+        | \`\` $\` \`\` | a |
+        | \`$'\` | b |
+
+        Text after the table.
+      `,
+      after: dedent`
+        Text before the table.
+
+        \`\`\`javascript
+        console.log("Hello");
+        \`\`\`
+
+        | Pattern  | Value |
+        |----------|-------|
+        | \`\` $\` \`\` | a     |
+        | \`$'\`     | b     |
+
+        Text after the table.
+      `,
+    },
   ],
 });
