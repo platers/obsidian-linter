@@ -162,6 +162,110 @@ ruleTest({
         > | 1 | 2 | 3 |
       `,
     },
+    // accounts for https://github.com/platers/obsidian-linter/issues/1696
+    {
+      testName: 'Align table columns containing inline math according to their original text width',
+      before: dedent`
+        | Formula | Description |
+        | --- | --- |
+        | $x$ | Variable |
+        | $y$ | Variable |
+      `,
+      after: dedent`
+        | Formula | Description |
+        |---------|-------------|
+        | $x$     | Variable    |
+        | $y$     | Variable    |
+      `,
+    },
+    // accounts for https://github.com/platers/obsidian-linter/issues/1696
+    {
+      testName: 'Align table columns containing wiki links according to their original text width',
+      before: dedent`
+        | Link | Description |
+        | --- | --- |
+        | [[Test]] | Wiki link |
+      `,
+      after: dedent`
+        | Link     | Description |
+        |----------|-------------|
+        | [[Test]] | Wiki link   |
+      `,
+    },
+    // accounts for https://github.com/platers/obsidian-linter/issues/1696
+    {
+      testName: 'Align table columns containing Markdown links according to their original text width',
+      before: dedent`
+        | Link | Description |
+        | --- | --- |
+        | [Test](https://example.com) | Markdown link |
+      `,
+      after: dedent`
+        | Link                        | Description   |
+        |-----------------------------|---------------|
+        | [Test](https://example.com) | Markdown link |
+      `,
+    },
+    // accounts for https://github.com/platers/obsidian-linter/issues/1696
+    {
+      testName: 'Align multiple tables containing protected content of different lengths',
+      before: dedent`
+        | Expression | Value |
+        | --- | --- |
+        | $x$ and $long$ | a |
+        | $y$ | b |
+
+        | Link | Value |
+        | --- | --- |
+        | [[A]] | a |
+        | [[Longer]] | b |
+
+        | Link | Value |
+        | --- | --- |
+        | [A](https://example.com) | a |
+        | [Longer](https://example.com) | b |
+      `,
+      after: dedent`
+        | Expression     | Value |
+        |----------------|-------|
+        | $x$ and $long$ | a     |
+        | $y$            | b     |
+
+        | Link       | Value |
+        |------------|-------|
+        | [[A]]      | a     |
+        | [[Longer]] | b     |
+
+        | Link                          | Value |
+        |-------------------------------|-------|
+        | [A](https://example.com)      | a     |
+        | [Longer](https://example.com) | b     |
+      `,
+    },
+    // accounts for https://github.com/platers/obsidian-linter/issues/1696
+    {
+      testName: 'Already aligned tables containing protected content are left unchanged',
+      before: dedent`
+        | Formula | Description |
+        |---------|-------------|
+        | $x$     | Variable    |
+        | $y$     | Variable    |
+
+        | Link     | Description |
+        |----------|-------------|
+        | [[Test]] | Wiki link   |
+      `,
+      after: dedent`
+        | Formula | Description |
+        |---------|-------------|
+        | $x$     | Variable    |
+        | $y$     | Variable    |
+
+        | Link     | Description |
+        |----------|-------------|
+        | [[Test]] | Wiki link   |
+      `,
+    },
     // accounts for https://github.com/platers/obsidian-linter/issues/1677
     {
       testName: 'Preserve surrounding document content when a table contains prefix and suffix replacement patterns',
