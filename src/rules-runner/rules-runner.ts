@@ -69,6 +69,7 @@ export function lintText(runOptions: RunLinterRulesOptions): string {
   const disabledRuleText = getTextInLanguage('logs.disabled-text');
   const extraOptions = {
     fileCreatedTime: runOptions.fileInfo.createdAtFormatted,
+    fileCreatedTimestamp: runOptions.fileInfo.createdAtMs,
     fileModifiedTime: runOptions.fileInfo.modifiedAtFormatted,
     fileName: runOptions.fileInfo.name,
     locale: runOptions.momentLocale,
@@ -408,6 +409,7 @@ export function createRunLinterRulesOptions(text: string, file: TFile = null, mo
       name: file ? file.basename : '',
       createdAtFormatted: createdAtTime,
       modifiedAtFormatted: modifiedAtTime,
+      createdAtMs: createdAt.valueOf(),
     },
     settings: settings,
     skipFile: false,
