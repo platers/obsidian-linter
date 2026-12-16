@@ -1045,6 +1045,10 @@ export default {
         'name': 'Mode',
         'description': 'The method to use to get the title',
       },
+      'preserve-existing-title': {
+        'name': 'Preserve existing title',
+        'description': 'If set, a title key that already has a value is left alone and only a missing or empty title is filled in. An empty string, `~`, `null` and a value that is only a comment count as empty. A preserved title no longer follows changes to the first H1 or the filename.',
+      },
     },
   },
 
