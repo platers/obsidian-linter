@@ -1,8 +1,6 @@
 import {Options, rulesDict, RuleType} from '../rules';
 import RuleBuilder, {BooleanOptionBuilder, ExampleBuilder, OptionBuilderBase} from './rule-builder';
 import dedent from 'ts-dedent';
-import {IgnoreTypes} from '../utils/ignore-types';
-import {allHeadersRegex} from '../utils/regex';
 import {BooleanOption} from '../option';
 import {ConfirmRuleDisableModal} from '../ui/modals/confirm-rule-disable-modal';
 import {App} from 'obsidian';
@@ -10,9 +8,47 @@ import LinterPlugin from '../main';
 import {ProtectedRanges} from '../utils/protected-ranges';
 import {textReplacement} from '../utils/strings';
 import {applyNonOverlappingReplacements} from '../utils/text-edits';
+import {TextRange} from '../utils/ignore-types';
+import {parseMdast} from '@mnaoumov/obsidian-markdown-parser/mdast';
+import {visit} from 'unist-util-visit';
 
 class HeaderIncrementOptions implements Options {
   startAtH2?: boolean = false;
+}
+
+/**
+ * Finds the ATX headings of a note that are outside the protected ranges, in document order.
+ *
+ * The tree has no headings in code, math or the YAML front matter, so only the custom ignore
+ * sections are left to skip.
+ * @param {string} text The note
+ * @param {ProtectedRanges} protectedRanges The regions the rule must not change
+ * @return {{range: TextRange, level: number}[]} The range of each heading's # marker and its level
+ */
+function findAtxHeadings(text: string, protectedRanges: ProtectedRanges): {range: TextRange, level: number}[] {
+  const headings: {range: TextRange, level: number}[] = [];
+  visit(parseMdast(text), 'heading', (node) => {
+    const startIndex = node.position.start.offset;
+    // A setext heading is underlined rather than marked with #, so it has no marker to change. Its text can still
+    // start with a # (`#tag title` over `---`), so the marker must end at whitespace or the end of the heading.
+    const marker = /^#{1,6}(?=\s|$)/.exec(text.slice(startIndex, node.position.end.offset));
+    if (!marker) {
+      return;
+    }
+
+    // the rule does not count a heading that follows a quote or list marker on its line (`> ### Quote`, `- ### Item`)
+    const lineStartIndex = text.lastIndexOf('\n', startIndex) + 1;
+    if (text.slice(lineStartIndex, startIndex).trim() !== '') {
+      return;
+    }
+
+    const range = {startIndex, endIndex: startIndex + marker[0].length};
+    if (!protectedRanges.isProtected(range.startIndex, range.endIndex)) {
+      headings.push({range, level: node.depth});
+    }
+  });
+
+  return headings;
 }
 
 @RuleBuilder.register
@@ -22,14 +58,13 @@ export default class HeaderIncrement extends RuleBuilder<HeaderIncrementOptions>
       nameKey: 'rules.header-increment.name',
       descriptionKey: 'rules.header-increment.description',
       type: RuleType.HEADING,
-      ruleIgnoreTypes: [IgnoreTypes.code, IgnoreTypes.math, IgnoreTypes.yaml, IgnoreTypes.link, IgnoreTypes.wikiLink, IgnoreTypes.tag],
+      ruleIgnoreTypes: [],
     });
   }
   get OptionsClass(): new () => HeaderIncrementOptions {
     return HeaderIncrementOptions;
   }
   apply(text: string, options: HeaderIncrementOptions, protectedRanges: ProtectedRanges): string {
-    const projection = protectedRanges.projection();
     const replacements: textReplacement[] = [];
     let lastLevel = 0; // level of last header processed
     const minimumLevel = options.startAtH2 ? 2: 1;
@@ -39,15 +74,7 @@ export default class HeaderIncrement extends RuleBuilder<HeaderIncrementOptions>
     const headingLevels = [0, 0, 0, 0, 0, 0];
     const highestHeadingLevel = headingLevels.length;
 
-    for (const match of projection.text.matchAll(allHeadersRegex)) {
-      const startIndex = match.index + match[1].length;
-      const range = projection.editRangeToSource({startIndex, endIndex: startIndex + match[2].length});
-      if (!range) {
-        continue;
-      }
-      let level = match[2].length;
-      level = level <= highestHeadingLevel ? level : highestHeadingLevel;
-
+    for (const {range, level} of findAtxHeadings(text, protectedRanges)) {
       if (headingLevels[level - 1] >= 0 && level < lastLevel) {
         let removeLevelTo = headingLevels.length;
         while (headingLevelStartNumbers.length !== 0 && level <= headingLevelStartNumbers[headingLevelStartNumbers.length - 1]) {
