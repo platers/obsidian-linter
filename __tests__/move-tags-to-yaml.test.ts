@@ -401,6 +401,22 @@ ruleTest({
         ${''}
       `,
       options: { howToHandleExistingTags: 'Remove whole tag' },
-    }
+    },
+    {
+      testName: 'Three dashes inside a YAML value are kept when a tag is moved to the YAML frontmatter',
+      before: dedent`
+        ---
+        title: A --- B
+        ---
+        #tag
+      `,
+      after: dedent`
+        ---
+        title: A --- B
+        tags: [tag]
+        ---
+        #tag
+      `,
+    },
   ],
 });

@@ -164,7 +164,7 @@ export default class MoveInlineFieldsToYaml extends RuleBuilder<MoveInlineFields
     // the frontmatter is updated first so that removing lines from the body cannot turn the start of the body into frontmatter
     let newText = initYAML(text);
     newText = formatYAML(newText, (yaml: string) => {
-      yaml = yaml.replace('---\n', '').replace('---', '');
+      yaml = yaml.replace(/^---\n/, '').replace(/---$/, '');
       for (const update of yamlUpdates) {
         yaml = setYamlSection(yaml, update.key, update.value, false);
       }
