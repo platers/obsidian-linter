@@ -39,5 +39,23 @@ ruleTest({
         ---
       `,
     },
+    { // accounts for https://github.com/platers/obsidian-linter/issues/1704
+      testName: 'A comment line after a multi-line array is not treated as an array value',
+      before: dedent`
+        ---
+        key:
+          - a
+          - a
+        # x
+        ---
+      `,
+      after: dedent`
+        ---
+        key:
+          - a
+        # x
+        ---
+      `,
+    },
   ],
 });
