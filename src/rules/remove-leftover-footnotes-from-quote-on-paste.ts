@@ -24,7 +24,9 @@ export default class RemoveLeftoverFootnotesFromQuoteOnPaste extends RuleBuilder
   apply(text: string, options: RemoveLeftoverFootnotesFromQuoteOnPasteOptions, protectedRanges: ProtectedRanges): string {
     // A placeholder's closing brace satisfies the non-digit anchor; only the suffix is removed.
     const rangeForMatch = (match: RegExpMatchArray, startIndex: number) => ({startIndex: startIndex + match[1].length, endIndex: startIndex + match[0].length, value: ''});
-    const replacements = collectUnprotectedRegexReplacements(text, /(\D)[.,]\d+/g, protectedRanges, {
+    // A leftover footnote number ends the word, so numbers that go on with a word character,
+    // or with a dot or comma and then one (e.g. `localhost,127.0.0.1` or `10.*`), are left alone.
+    const replacements = collectUnprotectedRegexReplacements(text, /(\D)[.,]\d+(?![.,]?[\w*])/g, protectedRanges, {
       guardRange: rangeForMatch,
       editRange: rangeForMatch,
     });
