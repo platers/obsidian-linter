@@ -9,6 +9,12 @@ export default {
     'lint-file-unless-ignored': {
       'name': '格式化目前檔案，除非被忽略',
     },
+    'preview-lint-file': {
+      'name': '預覽目前檔案的格式化變更',
+    },
+    'restart-background-workers': {
+      'name': '重新啟動所有 Linter 背景工作程序',
+    },
     'lint-all-files': {
       'name': '格式化儲存庫中的所有檔案',
       'error-message': '在檔案中格式化所有檔案錯誤',
@@ -18,6 +24,16 @@ export default {
       'start-message': '這將會編輯您的所有檔案，並可能導致錯誤。',
       'submit-button-text': '全部格式化',
       'submit-button-notice-text': '正在格式化所有檔案中...',
+    },
+    'migrate-old-frontmatter-keys': {
+      'name': '將所有檔案中舊的 Linter frontmatter 鍵移至 linter 底下',
+      'start-message': '這會將每個未被忽略的檔案（包含已停用所有規則的檔案）中，位於最上層的 linter-yaml-title-alias 和停用規則的鍵移至 linter 鍵底下。檔案中的其他內容都不會變更。',
+      'submit-button-text': '移動舊鍵',
+      'submit-button-notice-text': '正在移動舊的 Linter frontmatter 鍵...',
+      'error-message': '在檔案中移動舊的 Linter frontmatter 鍵錯誤',
+      'success-message': '已移動 {NUM} 個檔案中舊的 Linter frontmatter 鍵。',
+      'errors-message-singular': '發生 1 個錯誤。',
+      'errors-message-plural': '發生 {ERROR_COUNT} 個錯誤。',
     },
     'lint-all-files-in-folder': {
       'name': '格式化目前資料夾中的所有檔案',
@@ -63,9 +79,16 @@ export default {
     'paste-link-warning': '已中止貼上格式化，因為剪貼簿內容是連結，這樣做可以避免與其他修改貼上行為的外掛發生衝突。',
     'see-console': '詳情請見主控台。',
     'unknown-error': '格式化期間發生未知錯誤。',
+    'overlapping-replacements-error': '規則的取代內容必須依序排列且不得重疊',
+    'paragraph-gap-conflict-error': '共用同一段間隔的段落，必須對該間隔的取代內容達成一致',
+    'protected-ranges-combine-error': '不是來自格式化情境的受保護範圍，無法與更多忽略類型合併',
+    'protected-ranges-projection-error': '不是來自格式化情境的受保護範圍，無法提供投影',
+    'invalid-projection-replacements-error': '投影取代內容必須是已排序、不為空且互不重疊的來源範圍，且標記（token）不可為空',
     'moment-locale-not-found': '嘗試將 Moment.js 地區設定切換為 {MOMENT_LOCALE}，但得到 {CURRENT_LOCALE}',
     'file-change-lint-message-start': '已格式化',
     'custom-command-callback-warning': '請僅為整合測試設定自訂命令回呼。',
+    'file-content-changed-mid-lint': `由於檔案在格式化開始至結束之間有變動，已捨棄 '{FILE_NAME}' 的格式化結果`,
+    'file-skipped': `已跳過 '{FILE_NAME}' 的格式化：所有規則皆已停用。`,
 
     // rules-runner.ts
     'pre-rules': '一般規則之前的規則',
@@ -99,12 +122,33 @@ export default {
     // rules.ts
     'wrapper-yaml-error': 'YAML 中有錯誤：{ERROR_MESSAGE}',
     'wrapper-unknown-error': '未知錯誤：{ERROR_MESSAGE}',
+    'error-message-format': '"{RULE_NAME}" 發生錯誤：{ERROR_MESSAGE}',
+    'unexpected-pre-table-content': '嘗試修剪表格列的開頭時，在表格列 "{TABLE_ROW}" 起始處之前的區塊引言中發現非空白內容，行首為 "{START_OF_LINE}"，結果不如預期。',
+    'worker-identifier': 'Linter 背景工作程序 {NUM}',
+  },
+
+  'validation': {
+    'yaml-key-no-whitespace': '"{KEY}" 前後不應有任何空白',
+    'yaml-key-no-colon': '"{KEY}" 應僅為 YAML 鍵，不含冒號',
+    'yaml-key-only': '"{KEY}" 應僅為 YAML 鍵，冒號可有可無',
+    'invalid-yaml-key': '"{KEY}" 不是有效的 YAML 鍵：{ERROR_MESSAGE}',
+    'invalid-yaml': '"{YAML}" 不是有效的 YAML',
+    'no-whitespace': '"{TEXT}" 不可包含任何空白',
+    'no-hashtag-in-tag': '"{TAG}" 不得以 # 開頭',
+    'invalid-tag': '"{TAG}" 不是有效的 Obsidian 標籤',
   },
 
   'notice-text': {
     'empty-clipboard': '剪貼簿中沒有內容。',
     'characters-added': '個字元被添加',
     'characters-removed': '個字元被移除',
+    'apply-lint-preview': '套用',
+    'diff-large-file-warning': '此檔案過大，在您要求之前不會顯示差異比對。',
+    'diff-skipped-lines': '已隱藏 {COUNT} 行未變更的內容',
+    'diff-summary': '+{LINES_ADDED} 行 / -{LINES_REMOVED} 行，+{CHARS_ADDED} 個字元 / -{CHARS_REMOVED} 個字元',
+    'lint-preview-title': '格式化預覽',
+    'no-preview-changes': '沒有變更。',
+    'show-diff': '顯示差異',
   },
 
   // rule-alias-suggester.ts
@@ -118,6 +162,7 @@ export default {
   'warning-text': '警告',
   'file-backup-text': '請確定您已備份檔案。',
   'custom-command-warning': '使用自訂命令格式化多個檔案是一個緩慢的過程，需要在側邊面板中開啟窗格。它的速度明顯慢於在未啟用自訂命令的情況下執行。請謹慎操作。',
+  'save-button-text': '儲存',
   'cancel-button-text': '取消',
   'do-not-show-again': '不再顯示此確認',
 
@@ -134,6 +179,10 @@ export default {
   'find-header-text': '要尋找的字詞',
   'replace-header-text': '取代字詞',
   'close-button-text': '關閉',
+  'required': '必填',
+  'already-in-list': '已在清單中',
+  'edit-tooltip': '編輯',
+  'add-tooltip': '新增',
 
   'tabs': {
     'names': {
@@ -149,6 +198,9 @@ export default {
       'debug': '偵錯',
     },
     'general': {
+      'yaml': 'YAML 常用樣式',
+      'files-and-folders': '檔案與資料夾',
+      'rules': '規則',
       // general-tab.ts
       'lint-on-save': {
         'name': '儲存時格式化',
@@ -158,6 +210,14 @@ export default {
         'name': '格式化時顯示訊息',
         'description': '格式化後顯示變更的字元數',
       },
+      'suppress-message-when-no-change': {
+        'name': '沒有變更時不顯示訊息',
+        'description': '啟用後，若實際上沒有任何變更，就不會顯示訊息。',
+      },
+      'enable-diff-preview-view': {
+        'name': '啟用工作區差異預覽',
+        'description': '在可停靠的工作區檢視中顯示格式化預覽命令。關閉此選項會關閉預覽檢視並隱藏預覽命令。',
+      },
       'lint-on-file-change': {
         'name': '焦點檔案變更時格式化',
         'description': '當檔案關閉或切換到新檔案時，會格式化前一個檔案。',
@@ -166,11 +226,16 @@ export default {
         'name': '顯示檔案變更時格式化訊息',
         'description': '當 <code>焦點檔案變更時格式化</code> 發生時顯示訊息',
       },
+      'ignore-outside-vault': {
+        'name': '忽略儲存庫以外的檔案',
+        'description': '是否允許格式化目前儲存庫以外的檔案',
+      },
       'folders-to-ignore': {
         'name': '要忽略的資料夾',
         'description': '在格式化所有檔案或儲存時格式化時要忽略的資料夾。',
         'folder-search-placeholder-text': '資料夾名稱',
         'add-input-button-text': '新增另一個要忽略的資料夾',
+        'empty-state': '尚未忽略任何資料夾。',
       },
       'files-to-ignore': {
         'name': '要忽略的檔案',
@@ -179,12 +244,15 @@ export default {
         'add-input-button-text': '新增另一個要忽略的檔案的正規表示式',
         'label-placeholder-text': '標籤',
         'flags-placeholder-text': '旗標',
+        'pattern-required': '必須填寫比對模式',
+        'empty-state': '尚未忽略任何檔案。',
       },
       'additional-file-extensions': {
         'name': '額外的檔案副檔名',
         'description': '除了 md 之外要進行 Lint 的檔案副檔名。例如 mdx 或 svx。請勿包含開頭的點號。<b>注意：不論新增哪些副檔名，只有 Obsidian 視為 Markdown 的檔案（無論是內建或透過其他外掛）才會被 Lint。</b>',
         'extension-placeholder': '例如：mdx',
         'add-input-button-text': '新增副檔名',
+        'empty-state': '尚無額外的副檔名。',
       },
       'override-locale': {
         'name': '覆寫地區設定',
@@ -214,6 +282,7 @@ export default {
       'number-of-dollar-signs-to-indicate-math-block': {
         'name': '表示數學區塊的錢字號數量',
         'description': '將數學內容視為數學區塊而非行內數學的錢字號數量',
+        'invalid': '請輸入大於或等於 1 的整數。',
       },
     },
     'debug': {
@@ -245,6 +314,9 @@ export default {
 
       'add-input-button-text': '新增命令',
       'command-search-placeholder-text': 'Obsidian 命令',
+      'empty-state': '尚未新增任何自訂命令。',
+      'edit-tooltip': '編輯',
+      'enabled': '已啟用',
     },
     'custom-replace': {
       // custom-replace-option.ts
@@ -255,6 +327,10 @@ export default {
       'flags-placeholder-text': '旗標',
       'regex-to-replace-placeholder-text': '要取代的正規表示式',
       'label-placeholder-text': '標籤',
+      'edit-tooltip': '編輯',
+      'empty-state': '尚未新增任何自訂正規表示式取代。',
+      'invalid-regex': '無效的正規表示式',
+      'enabled': '已啟用',
     },
     'custom-auto-correct': {
       'delete-tooltip': '刪除',
@@ -276,6 +352,8 @@ export default {
       'ignore-words': {
         'name': '忽略單字',
         'description': '自動更正時要忽略的以逗號分隔的小寫單字清單',
+        'empty-state': '尚無要忽略的單字。',
+        'placeholder-text': '要忽略的單字',
       },
       'extra-auto-correct-files': {
         'name': '額外自動更正來源檔案',
@@ -292,6 +370,10 @@ export default {
     'add-blank-line-after-yaml': {
       'name': '在 YAML 後新增空白行',
       'description': '在 YAML 區塊後新增一個空白行，如果它不是目前檔案的結尾，或者它後面還沒有至少一個空白行',
+    },
+    'align-table-columns': {
+      'name': '對齊表格欄位',
+      'description': '對齊表格，讓所有欄位的長度一致。',
     },
     // blockquotify-on-paste.ts
     'add-blockquote-indentation-on-paste': {
@@ -322,10 +404,22 @@ export default {
       'ignore-words': {
         'name': '忽略單字',
         'description': '大寫時要忽略的以逗號分隔的單字清單',
+        'empty-state': '尚無要忽略的單字。',
+        'placeholder-text': '要忽略的單字',
       },
       'lowercase-words': {
         'name': '小寫單字',
         'description': '要保持小寫的以逗號分隔的單字清單',
+        'empty-state': '尚無要保持小寫的單字。',
+        'placeholder-text': '要保持小寫的單字',
+      },
+      'starting-word-ignore-characters': {
+        'name': '在潛在單字開頭要忽略的字元',
+        'description': '可單獨一個出現在一個或多個字母、單引號和／或連字號之前，且整體仍會被視為一個單字的字元',
+      },
+      'ending-word-ignore-characters': {
+        'name': '在潛在單字結尾要忽略的字元',
+        'description': '可接在一個或多個字母、單引號和／或連字號之後，且整體仍會被視為一個單字的字元',
       },
     },
     // compact-yaml.ts
@@ -375,6 +469,8 @@ export default {
       'ignore-keys': {
         'name': '若要忽略的 YAML 鍵，以便對 YAML 陣列值進行去重',
         'description': '一個 YAML 鍵的清單，每行一個，不含結尾的冒號，這些鍵不應移除重複值。',
+        'empty-state': '尚無要移除重複值的 YAML 鍵。',
+        'placeholder-text': '要移除重複值的 YAML 鍵',
       },
     },
     // default-language-for-code-fences.ts
@@ -441,6 +537,8 @@ export default {
       'force-yaml-escape-keys': {
         'name': '在鍵上強制 YAML 逸出',
         'description': '在指定的 YAML 鍵上使用 YAML 逸出字元，以換行字元分隔，如果尚未逸出。請勿在 YAML 陣列上使用。',
+        'empty-state': '尚無要逸出其值的 YAML 鍵。',
+        'placeholder-text': '要逸出其值的 YAML 鍵',
       },
     },
     // format-tags-in-yaml.ts
@@ -467,10 +565,14 @@ export default {
       'force-single-line-array-style': {
         'name': '強制鍵值為單行陣列',
         'description': '強制以換行分隔的鍵的 YAML 陣列為單行格式（留空以停用此選項）',
+        'empty-state': '尚無要強制為單行格式的 YAML 陣列鍵。',
+        'placeholder-text': '要強制為單行格式的 YAML 陣列鍵',
       },
       'force-multi-line-array-style': {
         'name': '強制鍵值為多行陣列',
         'description': '強制以換行分隔的鍵的 YAML 陣列為多行格式（留空以停用此選項）',
+        'empty-state': '尚無要強制為多行格式的 YAML 陣列鍵。',
+        'placeholder-text': '要強制為多行格式的 YAML 陣列鍵',
       },
     },
     // header-increment.ts
@@ -507,6 +609,8 @@ export default {
       'text-to-insert': {
         'name': '要插入的文字',
         'description': '要插入到 YAML frontmatter 中的文字',
+        'empty-state': '尚無要插入的文字。',
+        'placeholder-text': '要插入的 YAML',
       },
     },
     // line-break-at-document-end.ts
@@ -518,6 +622,32 @@ export default {
     'move-footnotes-to-the-bottom': {
       'name': '將註腳移至底部',
       'description': '將所有註腳移至文件底部，並確保它們根據在檔案內文中參考的順序進行排序。',
+      'include-blank-line-between-footnotes': {
+        'name': '在註腳之間加入空白行',
+        'description': '啟用後，會在註腳之間加入空白行。',
+      },
+    },
+    'move-inline-fields-to-yaml': {
+      'name': '將行內欄位移至 YAML',
+      'description': '將 Dataview 行內欄位（<code>key:: value</code>）移至文件的 YAML frontmatter。清單項目和待辦事項中的欄位會保持不動，因為 Dataview 會將它們的範圍限定在該清單項目內。標籤和別名欄位會使用一般設定中的標籤與別名陣列樣式，其他有多個值的鍵則使用一般設定中的預設 YAML 陣列區段樣式。',
+      'how-to-handle-full-line-fields': {
+        'name': '整行行內欄位',
+        'description': '如何處理獨佔一整行的行內欄位，例如 <code>key:: value</code>',
+      },
+      'how-to-handle-bracketed-fields': {
+        'name': '括號行內欄位',
+        'description': '如何處理以方括號或圓括號包住的行內欄位，例如 <code>[key:: value]</code> 和 <code>(key:: value)</code>',
+      },
+      'how-to-handle-existing-keys': {
+        'name': '鍵已存在時',
+        'description': '當行內欄位的鍵與 YAML frontmatter 中已有的鍵相同時該如何處理。鍵必須完全相符，包含大小寫。',
+      },
+      'inline-keys-to-ignore': {
+        'name': '要忽略的行內鍵',
+        'description': '不會被移至 YAML frontmatter 的行內欄位鍵',
+        'empty-state': '尚無要忽略的行內鍵。',
+        'placeholder-text': '要忽略的行內鍵',
+      },
     },
     // move-math-block-indicators-to-their-own-line.ts
     'move-math-block-indicators-to-their-own-line': {
@@ -535,6 +665,8 @@ export default {
       'tags-to-ignore': {
         'name': '要忽略的標籤',
         'description': '如果啟用 <code>從內容內文中移除標籤的井字號</code>，則不會移至標籤陣列或從內文內容中移除的標籤。每個標籤應在新的一行，且不含 <code>#</code>。<b>請確保標籤名稱中不包含井字號。</b>',
+        'empty-state': '尚無要忽略的標籤。',
+        'placeholder-text': '要忽略的標籤',
       },
     },
     // no-bare-urls.ts
@@ -719,6 +851,8 @@ export default {
       'yaml-keys-to-remove': {
         'name': '要移除的 YAML 鍵',
         'description': '要從 YAML frontmatter 中移除的 YAML 鍵，帶或不帶冒號',
+        'empty-state': '尚無要移除的 YAML 鍵。',
+        'placeholder-text': '要移除的 YAML 鍵',
       },
     },
     // sort-yaml-array-values.ts
@@ -740,6 +874,8 @@ export default {
       'ignore-keys': {
         'name': '若要忽略的 YAML 鍵，以便對 YAML 陣列值進行排序',
         'description': '一個 YAML 鍵的清單，每行一個，不含結尾的冒號，這些鍵的值不應進行排序。',
+        'empty-state': '尚無要忽略的 YAML 鍵。',
+        'placeholder-text': '要忽略的 YAML 鍵',
       },
       'sort-order': {
         'name': '排序順序',
@@ -811,6 +947,8 @@ export default {
       'priority-keys-at-start-of-yaml': {
         'name': 'YAML 開頭的優先級鍵',
         'description': 'YAML 鍵優先級排序順序放置在 YAML frontmatter 的開頭',
+        'empty-state': '尚未提供優先排序的鍵。',
+        'placeholder-text': '要給予排序優先權的 YAML 鍵',
       },
       'yaml-sort-order-for-other-keys': {
         'name': '其他鍵的 YAML 排序順序',
@@ -878,6 +1016,10 @@ export default {
         'name': '別名輔助鍵',
         'description': '用於協助追蹤此規則儲存在 Frontmatter 中的最後一個檔名或標題的鍵。',
       },
+      'remove-alias-if-empty': {
+        'name': '別名為空時移除別名',
+        'description': '若檔案的別名鍵最後是空的，就移除該別名鍵。',
+      },
     },
     // yaml-title.ts
     'yaml-title': {
@@ -913,6 +1055,13 @@ export default {
     'Nothing': '無',
     'Remove hashtag': '移除井字號',
     'Remove whole tag': '移除整個標籤',
+    'Leave in place': '保留原位',
+    'Move and keep in text': '移動並保留在文字中',
+    'Move and keep value in text': '移動並將值保留在文字中',
+    'Move and remove': '移動並移除',
+    'Skip': '跳過',
+    'Merge into list': '合併至清單',
+    'Overwrite': '覆寫',
     'asterisk': '星號',
     'underscore': '底線',
     'consistent': '一致',
