@@ -5,7 +5,7 @@ import LinterPlugin from '../main';
 import { Rule, RuleType, ruleTypeToRules } from '../rules';
 import { richDescription } from './helpers';
 import { getTextInLanguage, LanguageStringKey } from '../lang/helpers';
-import { LinterSettingsKeys } from '../settings-data';
+import { LinterSettingsKeys, WorkerTimeouts } from '../settings-data';
 import { ArrayFormats } from '../utils/yaml';
 import { logsFromLastRun, setLogLevel } from '../utils/logger';
 import { getPath, setPath } from '../utils/nested-keyof';
@@ -123,6 +123,17 @@ export class SettingTab extends PluginSettingTab {
       name: getTextInLanguage('tabs.general.enable-diff-preview-view.name'),
       desc: richDescription(getTextInLanguage('tabs.general.enable-diff-preview-view.description')),
       control: { type: 'toggle', key: 'enableDiffPreviewView' },
+    });
+
+    const workerTimeoutOptions: Record<string, string> = {};
+    for (const timeout of Object.values(WorkerTimeouts)) {
+      workerTimeoutOptions[timeout] = getTextInLanguage(('enums.' + timeout) as LanguageStringKey);
+    }
+
+    items.push({
+      name: getTextInLanguage('tabs.general.worker-timeout.name'),
+      desc: richDescription(getTextInLanguage('tabs.general.worker-timeout.description')),
+      control: { type: 'dropdown', key: 'workerTimeout', options: workerTimeoutOptions },
     });
 
     const sysLocale = navigator.language?.toLowerCase();

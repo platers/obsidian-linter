@@ -3,15 +3,15 @@
 */
 
 import * as rulesRunnerWorker from './rules-runner.worker';
-import { moment, TFile, Vault } from 'obsidian';
+import { moment, Notice, TFile, Vault } from 'obsidian';
 import { createRunLinterRulesOptions, runMainThreadRules } from './rules-runner';
-import { LinterSettings } from '../settings-data';
+import { LinterSettings, WorkerTimeouts, workerTimeoutToMilliseconds } from '../settings-data';
 import { LinterWorker, LinterWorkerInfo, RunLinterRulesOptions } from '../typings/worker';
-import { setLogs } from '../utils/logger';
+import { logWarn, setLogs } from '../utils/logger';
 import { stripCr } from '../utils/strings';
 import { ensureIsLinteError, handleLintError } from '../utils/error';
 import { LinterError } from '../linter-error';
-import { getTextInLanguage } from '../lang/helpers';
+import { getTextInLanguage, LanguageStringKey } from '../lang/helpers';
 
 type LintBatch = { pending: number; completed: number; errors: number; finishedAdding: boolean; onComplete: (completed: number, errors: number) => Promise<void> };
 
@@ -26,6 +26,8 @@ export class FileLintManager {
   workers: LinterWorkerInfo[];
   /** Tracks which workers are actively linting a file, to make sure we properly delegate results. */
   busy: boolean[];
+  /** The timer for each worker that is linting a file while there is a timeout set. */
+  timeouts: Map<number, number> = new Map();
 
   /** List of files which have been queued to be linted */
   lintQueue: LintQueueEntry[];
@@ -95,7 +97,13 @@ export class FileLintManager {
       worker.worker.terminate();
     }
 
+    for (const timeout of this.timeouts.values()) {
+      window.clearTimeout(timeout);
+    }
+
     this.workers = [];
+    this.busy = [];
+    this.timeouts.clear();
   }
 
   public restartWorkers(): void {
@@ -104,12 +112,16 @@ export class FileLintManager {
     this.createWorkers(true);
   }
 
+  private startWorker(): LinterWorker {
+    // esbuild-plugin-inline-worker replaces the worker module with one whose default export creates the worker
+    return (rulesRunnerWorker as { default: () => LinterWorker }).default();
+  }
+
   private createWorkers(isRestarting: boolean) {
     const identifierTemplate = getTextInLanguage('logs.worker-identifier');
 
     for (let index = 0; index < this.numWorkers; index++) {
-      // esbuild-plugin-inline-worker replaces the worker module with one whose default export creates the worker
-      const worker = (rulesRunnerWorker as { default: () => LinterWorker }).default();
+      const worker = this.startWorker();
 
       worker.onmessage = async (event: MessageEvent<RunLinterRulesOptions>) => {
         const data = event.data;
@@ -119,7 +131,7 @@ export class FileLintManager {
           err.name = d.name;
 
           // Notify the queue this file is available for new work.
-          this.busy[index] = false;
+          this.releaseWorker(index);
 
           if (this.callbacks.has(data.fileInfo.path)) {
             this.callbacks.delete(data.fileInfo.path);
@@ -128,12 +140,6 @@ export class FileLintManager {
           handleLintError(data.fileInfo, err, data.errorNoticeTimeout, data.errorTemplateString, data.useLogTemplateInNotice);
 
           await this.updateBatchesForFile(data.fileInfo.path, false)
-
-          // Queue a new job onto this worker.
-          const job = this.lintQueue.shift();
-          if (job !== undefined) {
-            void this.send(job, index);
-          }
 
           return;
         }
@@ -160,13 +166,7 @@ export class FileLintManager {
   private async finish(data: RunLinterRulesOptions, index: number) {
     try {
       // Notify the queue this file is available for new work.
-      this.busy[index] = false;
-
-      // Queue a new job onto this worker.
-      const job = this.lintQueue.shift();
-      if (job !== undefined) {
-        void this.send(job, index);
-      }
+      this.releaseWorker(index);
 
       if (data.settings.recordLintOnSaveLogs) {
         setLogs(data.logsFromRun);
@@ -190,6 +190,41 @@ export class FileLintManager {
     }
   }
 
+  /** Marks a worker as done with its file and gives it the next queued file. */
+  private releaseWorker(index: number) {
+    window.clearTimeout(this.timeouts.get(index));
+    this.timeouts.delete(index);
+    this.busy[index] = false;
+
+    const job = this.lintQueue.shift();
+    if (job !== undefined) {
+      void this.send(job, index);
+    }
+  }
+
+  /** Stops a worker that took too long, puts a new one in its place, and skips the file it was linting. */
+  private async handleTimeout(entry: LintQueueEntry, index: number, timeout: WorkerTimeouts) {
+    const stoppedWorker = this.workers[index].worker;
+    stoppedWorker.terminate();
+
+    const newWorker = this.startWorker();
+    newWorker.onmessage = stoppedWorker.onmessage;
+    // A result that was already on its way must not be treated as coming from the new worker.
+    stoppedWorker.onmessage = null;
+    this.workers[index].worker = newWorker;
+
+    this.callbacks.delete(entry.file.path);
+    this.releaseWorker(index);
+
+    const message = getTextInLanguage('logs.worker-timeout')
+      .replace('{TIMEOUT}', getTextInLanguage(('enums.' + timeout) as LanguageStringKey))
+      .replace('{FILE_NAME}', () => entry.file.path);
+    logWarn(message);
+    new Notice(message, entry.errorNoticeTimeout);
+
+    await this.updateBatchesForFile(entry.file.path, false);
+  }
+
   /** Send a new task to the given worker ID. */
   private async send(entry: LintQueueEntry, workerId: number, editorText: string | null = null) {
     this.busy[workerId] = true;
@@ -200,6 +235,14 @@ export class FileLintManager {
     lintRunnerSettings.errorNoticeTimeout = entry.errorNoticeTimeout;
     lintRunnerSettings.useLogTemplateInNotice = entry.useLogTemplateInNotice;
     this.workers[workerId].worker.postMessage({ id: this.workers[workerId].id, data: lintRunnerSettings });
+
+    const timeout = this.settings.workerTimeout;
+    const timeoutInMilliseconds = workerTimeoutToMilliseconds[timeout];
+    if (timeoutInMilliseconds !== undefined) {
+      this.timeouts.set(workerId, window.setTimeout(() => {
+        void this.handleTimeout(entry, workerId, timeout);
+      }, timeoutInMilliseconds));
+    }
   }
 
   /** Find the next available, non-busy worker; return undefined if all workers are busy. */
