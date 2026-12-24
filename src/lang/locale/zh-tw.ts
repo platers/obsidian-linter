@@ -27,7 +27,7 @@ export default {
     },
     'migrate-old-frontmatter-keys': {
       'name': '將所有檔案中舊的 Linter frontmatter 鍵移至 linter 底下',
-      'start-message': '這會將每個未被忽略的檔案（包含已停用所有規則的檔案）中，位於最上層的 linter-yaml-title-alias 和停用規則的鍵移至 linter 鍵底下。檔案中的其他內容都不會變更。',
+      'start-message': '這會將每個未被忽略的檔案（包含已停用所有規則的檔案）中，位於最上層的 linter-yaml-title-alias 和 disabled rules 鍵移至 linter 鍵底下。檔案中的其他內容都不會變更。',
       'submit-button-text': '移動舊鍵',
       'submit-button-notice-text': '正在移動舊的 Linter frontmatter 鍵...',
       'error-message': '在檔案中移動舊的 Linter frontmatter 鍵錯誤',
