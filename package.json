@@ -65,6 +65,7 @@
     "unified-lint-rule": "^3.0.1"
   },
   "dependencies": {
+    "@mnaoumov/obsidian-markdown-parser": "^1.2.1",
     "async-lock": "^1.4.1",
     "diff-match-patch": "^1.0.5",
     "entities": "^8.1.0",

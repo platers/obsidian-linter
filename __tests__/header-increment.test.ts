@@ -214,5 +214,85 @@ ruleTest({
         ### Baz
       `,
     },
+    {
+      testName: 'Leaves front matter that is not valid YAML as it is and still increments the headings',
+      before: dedent`
+        ---
+        title: [unclosed
+        tags: : nope
+        ---
+        # H1
+        ### H3
+      `,
+      after: dedent`
+        ---
+        title: [unclosed
+        tags: : nope
+        ---
+        # H1
+        ## H3
+      `,
+    },
+    {
+      testName: 'Does not count or rewrite headings on the same line as a quote or list marker',
+      before: dedent`
+        # H1
+        > ### Quote
+
+        - ### Item
+
+        ### H3
+      `,
+      after: dedent`
+        # H1
+        > ### Quote
+
+        - ### Item
+
+        ## H3
+      `,
+    },
+    {
+      testName: 'Does not count or rewrite setext headings, even when their text starts with a tag',
+      before: dedent`
+        # H1
+
+        Setext
+        ---
+
+        #tag setext
+        ---
+
+        ### H3
+      `,
+      after: dedent`
+        # H1
+
+        Setext
+        ---
+
+        #tag setext
+        ---
+
+        ## H3
+      `,
+    },
+    {
+      testName: 'Does not count or rewrite headings inside Obsidian comments',
+      before: dedent`
+        # H1
+        %%
+        ### commented out heading
+        %%
+        ### H3
+      `,
+      after: dedent`
+        # H1
+        %%
+        ### commented out heading
+        %%
+        ## H3
+      `,
+    },
   ],
 });
