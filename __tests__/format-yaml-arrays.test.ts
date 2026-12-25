@@ -780,5 +780,30 @@ ruleTest({
         defaultArrayStyle: ArrayFormats.MultiLine,
       },
     },
+    { // accounts for https://github.com/platers/obsidian-linter/issues/1704
+      testName: 'A comment line after a multi-line array is not pulled into the array',
+      before: dedent`
+        ---
+        tags:
+          - a
+          - b
+        # x
+        key:
+          - value
+          # y
+        ---
+      `,
+      after: dedent`
+        ---
+        tags: [a, b]
+        # x
+        key: [value]
+          # y
+        ---
+      `,
+      options: {
+        defaultArrayStyle: ArrayFormats.SingleLine,
+      },
+    },
   ],
 });

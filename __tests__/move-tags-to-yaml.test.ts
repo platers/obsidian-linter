@@ -418,5 +418,23 @@ ruleTest({
         #tag
       `,
     },
+    { // accounts for https://github.com/platers/obsidian-linter/issues/1704
+      testName: 'A comment line after a multi-line tags array stays a comment',
+      before: dedent`
+        ---
+        tags:
+          - a
+        # x
+        ---
+        body #tag
+      `,
+      after: dedent`
+        ---
+        tags: [a, tag]
+        # x
+        ---
+        body #tag
+      `,
+    },
   ],
 });
