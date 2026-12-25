@@ -102,6 +102,19 @@ export enum LineBreakIndicators {
   Backslash = '\\',
 }
 
+function parseMarkdownToAST(text: string): Root {
+  return fromMarkdown(text, {
+    extensions: [combineExtensions([gfmFootnote(), gfmAutolinkLiteral(), frontmatter(['yaml'])]), math()],
+    mdastExtensions: [[
+      gfmFootnoteFromMarkdown(),
+      gfmAutolinkLiteralFromMarkdown(),
+      frontmatterFromMarkdown(['yaml']),
+    ],
+    mathFromMarkdown(),
+    ],
+  });
+}
+
 function parseText(text: string): ParsedText {
   // Keyed on the document itself rather than a hash of it. Hashing read all 866KB of a large
   // document every time it was looked up, and the engine already keeps a string's hash on the
@@ -112,16 +125,7 @@ function parseText(text: string): ParsedText {
     return cached;
   }
 
-  const ast = fromMarkdown(text, {
-    extensions: [combineExtensions([gfmFootnote(), gfmAutolinkLiteral(), frontmatter(['yaml'])]), math()],
-    mdastExtensions: [[
-      gfmFootnoteFromMarkdown(),
-      gfmAutolinkLiteralFromMarkdown(),
-      frontmatterFromMarkdown(['yaml']),
-    ],
-    mathFromMarkdown(),
-    ],
-  });
+  const ast = parseMarkdownToAST(text);
 
   const parsedText = { text, ast, positionsByType: new Map<string, Position[]>(), treeBytes: 0 };
   // Oversized entries are not stored; the caller still gets this parse, and the next
@@ -699,7 +703,10 @@ export function makeEmphasisOrBoldConsistent(text: string, style: string, type: 
    */
 export function addTwoSpacesAtEndOfLinesFollowedByAnotherLineOfTextContent(text: string, indicator: LineBreakIndicators, protectedRanges: ProtectedRanges): string {
   const projection = protectedRanges.projection();
-  const positions = getProjectedNodeRanges(MDAstTypes.Paragraph, projection);
+  const maskedSource = maskLeadingHtmlCommentsWithContent(projection.source, protectedRanges);
+  const positions = maskedSource === undefined
+    ? getProjectedNodeRanges(MDAstTypes.Paragraph, projection)
+    : projectPositions(getParagraphPositionsFromText(maskedSource), projection);
   if (positions.length === 0) {
     return text;
   }
@@ -937,9 +944,274 @@ export function updateBoldText(text: string, func: (text: string, offset: number
   return replacements;
 }
 
-function getProjectedNodeRanges(type: MDAstTypes, projection: DocumentProjection): TextRange[] {
+type HtmlContainerSpec =
+  | { kind: 'blockquote' }
+  | { kind: 'indent', columns: number };
+
+const leadingHtmlCommentStartRegex = /^[ \t]*<!--/;
+const listMarkerPrefixRegex = /^(?:[-+*]|\d+[.)])/;
+
+function nextTabStop(column: number): number {
+  return column + (4 - (column % 4));
+}
+
+function visualColumnAtOffset(text: string, offset: number): number {
+  const lineStart = getStartOfLineIndex(text, offset);
+  let column = 0;
+  for (let i = lineStart; i < offset; i++) {
+    column = text[i] === '\t' ? nextTabStop(column) : column + 1;
+  }
+
+  return column;
+}
+
+function getListItemIndentColumns(source: string, listItem: Parent): number {
+  const startOffset = listItem.position.start.offset;
+  const firstChild = listItem.children[0];
+  if (firstChild?.position && firstChild.position.start.line === listItem.position.start.line) {
+    return visualColumnAtOffset(source, firstChild.position.start.offset) - visualColumnAtOffset(source, startOffset);
+  }
+
+  const markerMatch = listMarkerPrefixRegex.exec(source.substring(startOffset));
+  return (markerMatch ? markerMatch[0].length : 1) + 1;
+}
+
+function findLeadingHtmlCommentEnd(text: string, commentOpenIndex: number): number {
+  if (text.startsWith('<!-->', commentOpenIndex)) {
+    return commentOpenIndex + 5;
+  }
+
+  if (text.startsWith('<!--->', commentOpenIndex)) {
+    return commentOpenIndex + 6;
+  }
+
+  const closeIndex = text.indexOf('-->', commentOpenIndex + 4);
+  return closeIndex === -1 ? -1 : closeIndex + 3;
+}
+
+function hasVisibleUnprotectedTrailingText(source: string, startOffset: number, endOffset: number, protectedRanges: ProtectedRanges): boolean {
+  let unprotected = '';
+  let cursor = startOffset;
+  for (const range of protectedRanges.overlappingRanges(startOffset, endOffset)) {
+    if (range.startIndex > cursor) {
+      unprotected += source.substring(cursor, range.startIndex);
+    }
+    cursor = Math.max(cursor, range.endIndex);
+  }
+  if (cursor < endOffset) {
+    unprotected += source.substring(cursor, endOffset);
+  }
+
+  let searchIndex = 0;
+  while (searchIndex < unprotected.length) {
+    const nextCommentStart = unprotected.indexOf('<!--', searchIndex);
+    if (nextCommentStart === -1) {
+      return unprotected.substring(searchIndex).trim().length > 0;
+    }
+
+    if (unprotected.substring(searchIndex, nextCommentStart).trim().length > 0) {
+      return true;
+    }
+
+    const nextCommentEnd = findLeadingHtmlCommentEnd(unprotected, nextCommentStart);
+    if (nextCommentEnd === -1) {
+      return false;
+    }
+
+    searchIndex = nextCommentEnd;
+  }
+
+  return false;
+}
+
+function getContainerPrefixLength(line: string, containers: HtmlContainerSpec[]): number {
+  let index = 0;
+  let column = 0;
+  let residualTabColumns = 0;
+
+  for (const container of containers) {
+    if (container.kind === 'blockquote') {
+      let spaces = 0;
+      while (spaces < 3) {
+        if (residualTabColumns > 0) {
+          residualTabColumns--;
+          spaces++;
+        } else if (index < line.length && line[index] === ' ') {
+          index++;
+          column++;
+          spaces++;
+        } else {
+          break;
+        }
+      }
+
+      if (residualTabColumns > 0 || index >= line.length || line[index] !== '>') {
+        break;
+      }
+
+      index++;
+      column++;
+      if (index < line.length && line[index] === ' ') {
+        index++;
+        column++;
+      } else if (index < line.length && line[index] === '\t') {
+        const tabWidth = nextTabStop(column) - column;
+        index++;
+        column += tabWidth;
+        residualTabColumns = tabWidth - 1;
+      }
+    } else {
+      let needed = container.columns;
+      while (needed > 0) {
+        if (residualTabColumns > 0) {
+          const used = Math.min(needed, residualTabColumns);
+          residualTabColumns -= used;
+          needed -= used;
+        } else if (index < line.length && line[index] === ' ') {
+          index++;
+          column++;
+          needed--;
+        } else if (index < line.length && line[index] === '\t') {
+          const tabWidth = nextTabStop(column) - column;
+          index++;
+          column += tabWidth;
+          if (tabWidth > needed) {
+            residualTabColumns = tabWidth - needed;
+            needed = 0;
+          } else {
+            needed -= tabWidth;
+          }
+        } else {
+          break;
+        }
+      }
+    }
+  }
+
+  return index;
+}
+
+function maskHtmlCommentPreservingLength(commentText: string, containers: HtmlContainerSpec[]): string {
+  if (!commentText.includes('\n')) {
+    return 'a'.repeat(commentText.length);
+  }
+
+  const lines = commentText.split('\n');
+  const lastLineIndex = lines.length - 1;
+
+  // Line 0 always begins at `<!--` (non-CR length >= 4). Replace it with an underscore thematic
+  // break so preceding paragraphs neither merge nor become Setext headings, and enclosing list
+  // items remain non-empty across multiple blank middle lines.
+  const firstLineHasCr = lines[0].endsWith('\r');
+  const firstLineBodyLength = lines[0].length - (firstLineHasCr ? 1 : 0);
+  lines[0] = '___' + ' '.repeat(firstLineBodyLength - 3) + (firstLineHasCr ? '\r' : '');
+
+  for (let i = 1; i < lastLineIndex; i++) {
+    const line = lines[i];
+    const hasCr = line.endsWith('\r');
+    const body = hasCr ? line.slice(0, -1) : line;
+    const prefixLength = getContainerPrefixLength(body, containers);
+    lines[i] = body.substring(0, prefixLength) + ' '.repeat(body.length - prefixLength) + (hasCr ? '\r' : '');
+  }
+
+  const closingLine = lines[lastLineIndex];
+  const closingHasCr = closingLine.endsWith('\r');
+  const closingBody = closingHasCr ? closingLine.slice(0, -1) : closingLine;
+  const closingPrefixLength = getContainerPrefixLength(closingBody, containers);
+  lines[lastLineIndex] = closingBody.substring(0, closingPrefixLength) + 'a'.repeat(closingBody.length - closingPrefixLength) + (closingHasCr ? '\r' : '');
+
+  return lines.join('\n');
+}
+
+/**
+ * CommonMark parses a line starting with `<!--` as a Type 2 HTML block even when `-->` closes on
+ * the same line and paragraph text follows. Replace those leading comments with same-length text
+ * so paragraph boundaries include lines that begin with an HTML comment followed by content.
+ */
+function maskLeadingHtmlCommentsWithContent(source: string, protectedRanges: ProtectedRanges): string | undefined {
+  if (getPositions(MDAstTypes.Html, source).length === 0) {
+    return undefined;
+  }
+
+  const ast = parseTextToAST(source);
+  const replacements: textReplacement[] = [];
+  const walk = (node: Nodes, containers: HtmlContainerSpec[]): void => {
+    if (!('children' in node)) {
+      return;
+    }
+
+    let nextContainers = containers;
+    if (node.type === (MDAstTypes.Blockquote as string)) {
+      nextContainers = [...containers, { kind: 'blockquote' }];
+    } else if (node.type === (MDAstTypes.ListItem as string) && node.position) {
+      nextContainers = [...containers, { kind: 'indent', columns: getListItemIndentColumns(source, node) }];
+    } else if (node.type === (MDAstTypes.Footnote as string)) {
+      nextContainers = [...containers, { kind: 'indent', columns: 4 }];
+    }
+
+    const isBlockContainer =
+      node.type === 'root' ||
+      node.type === (MDAstTypes.Blockquote as string) ||
+      node.type === (MDAstTypes.ListItem as string) ||
+      node.type === (MDAstTypes.Footnote as string);
+
+    for (const child of node.children) {
+      if (isBlockContainer && child.type === (MDAstTypes.Html as string) && child.position) {
+        const startOffset = child.position.start.offset;
+        const endOffset = child.position.end.offset;
+        const htmlText = source.substring(startOffset, endOffset);
+        const openMatch = leadingHtmlCommentStartRegex.exec(htmlText);
+        if (openMatch) {
+          const commentOpenIndex = openMatch[0].length - 4;
+          const commentEndIndex = findLeadingHtmlCommentEnd(htmlText, commentOpenIndex);
+          if (commentEndIndex !== -1) {
+            const maskStart = startOffset + commentOpenIndex;
+            const maskEnd = startOffset + commentEndIndex;
+            if (!protectedRanges.isProtected(maskStart, maskEnd) &&
+                hasVisibleUnprotectedTrailingText(source, maskEnd, endOffset, protectedRanges)) {
+              const commentText = htmlText.substring(commentOpenIndex, commentEndIndex);
+              replacements.push({
+                startIndex: maskStart,
+                endIndex: maskEnd,
+                value: maskHtmlCommentPreservingLength(commentText, nextContainers),
+              });
+            }
+          }
+        }
+      }
+
+      walk(child, nextContainers);
+    }
+  };
+
+  walk(ast, []);
+  if (replacements.length === 0) {
+    return undefined;
+  }
+
+  return replaceTextRanges(source, replacements);
+}
+
+function getParagraphPositionsFromText(text: string): Position[] {
+  const ast = parseMarkdownToAST(text);
+  const positions: Position[] = [];
+  visit(ast, (node: Nodes, index: number, parent: Parent) => {
+    if (node.type !== (MDAstTypes.Paragraph as string)) {
+      return;
+    }
+
+    const position = node.position ?? reconstructNodePosition(node, parent, index, text);
+    if (position) {
+      positions.push(position);
+    }
+  });
+  positions.sort((a, b) => b.start.offset - a.start.offset);
+  return positions;
+}
+
+function projectPositions(positions: Position[], projection: DocumentProjection): TextRange[] {
   const ranges: TextRange[] = [];
-  for (const position of getPositions(type, projection.source)) {
+  for (const position of positions) {
     const startIndex = projection.sourceToProjection(position.start.offset);
     const endIndex = projection.sourceToProjection(position.end.offset);
     // A node starting inside a token is skipped whole, losing edits to its visible part if it
@@ -950,6 +1222,10 @@ function getProjectedNodeRanges(type: MDAstTypes, projection: DocumentProjection
   }
 
   return ranges;
+}
+
+function getProjectedNodeRanges(type: MDAstTypes, projection: DocumentProjection): TextRange[] {
+  return projectPositions(getPositions(type, projection.source), projection);
 }
 
 function applyProjectedChanges(projection: DocumentProjection, projectedText: string): string {
