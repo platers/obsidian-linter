@@ -108,8 +108,9 @@ export class FileLintManager {
     const identifierTemplate = getTextInLanguage('logs.worker-identifier');
 
     for (let index = 0; index < this.numWorkers; index++) {
-      // esbuild-plugin-inline-worker replaces the worker module with one whose default export creates the worker
-      const worker = (rulesRunnerWorker as { default: () => LinterWorker }).default();
+      const id = identifierTemplate.replace('{NUM}', String(index + 1));
+      // The inline worker build replaces the module with a factory.
+      const worker = (rulesRunnerWorker as { default: (name: string) => LinterWorker }).default(id);
 
       worker.onmessage = async (event: MessageEvent<RunLinterRulesOptions>) => {
         const data = event.data;
@@ -142,8 +143,8 @@ export class FileLintManager {
       };
 
       this.workers.push({
-        id: identifierTemplate.replace('{NUM}', String(index + 1)),
-        worker: worker
+        id,
+        worker,
       });
       this.busy.push(false);
 
