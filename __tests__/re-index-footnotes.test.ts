@@ -150,6 +150,21 @@ ruleTest({
         [^4]: [3333](333)
       `,
     },
+    { // accounts for https://github.com/platers/obsidian-linter/issues/1398
+      testName: 'Re-indexing footnotes updates footnote references that differ in case from the footnote key',
+      before: dedent`
+        hello [^testkey] and [^Other]
+        ${''}
+        [^testKey]: testing
+        [^other]: other
+      `,
+      after: dedent`
+        hello [^1] and [^2]
+        ${''}
+        [^1]: testing
+        [^2]: other
+      `,
+    },
   ],
 });
 
