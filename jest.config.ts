@@ -7,6 +7,11 @@ import type {Config} from '@jest/types';
 const config: Config.InitialOptions = {
   maxWorkers: 5,
 
+  // The tests run in Node, which has no window. Tests for code that uses it need to add what that code calls.
+  globals: {
+    window: {},
+  },
+
   moduleNameMapper: {
     '\\.worker$': '<rootDir>/__mocks__/inline-worker.ts',
   },

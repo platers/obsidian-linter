@@ -20,6 +20,24 @@ export enum AfterFileChangeLintTimes {
   After1Minute = 'after 1 minute',
 }
 
+export enum WorkerTimeouts {
+  None = 'none',
+  After30Seconds = '30 seconds',
+  After1Minute = '1 minute',
+  After5Minutes = '5 minutes',
+  After15Minutes = '15 minutes',
+  After30Minutes = '30 minutes',
+}
+
+export const workerTimeoutToMilliseconds: Record<WorkerTimeouts, number | undefined> = {
+  [WorkerTimeouts.None]: undefined,
+  [WorkerTimeouts.After30Seconds]: 30 * 1000,
+  [WorkerTimeouts.After1Minute]: 60 * 1000,
+  [WorkerTimeouts.After5Minutes]: 5 * 60 * 1000,
+  [WorkerTimeouts.After15Minutes]: 15 * 60 * 1000,
+  [WorkerTimeouts.After30Minutes]: 30 * 60 * 1000,
+};
+
 export type CustomAutoCorrectContent = { filePath: string; customReplacements: Map<string, string>; };
 export type LintCommand = { id: string; name: string; enabled: boolean; };
 export type CustomReplace = { label: string; find: string; replace: string; flags: string; enabled: boolean; };
@@ -50,6 +68,7 @@ export interface LinterSettings {
   lintCommands: LintCommand[];
   customRegexes: CustomReplace[];
   commonStyles: CommonStyles;
+  workerTimeout: WorkerTimeouts;
 }
 
 export type LinterSettingsKeys = NestedKeyOf<LinterSettings>
@@ -84,6 +103,7 @@ export const DEFAULT_SETTINGS: LinterSettings = {
     escapeCharacter: '"',
     removeUnnecessaryEscapeCharsForMultiLineArrays: false,
   },
+  workerTimeout: WorkerTimeouts.None,
 };
 
 /**

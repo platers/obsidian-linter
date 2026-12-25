@@ -13,7 +13,7 @@ import { SettingTab } from './ui/settings';
 import { escapeRegExp, urlRegex, wordSplitterRegex } from './utils/regex';
 import { getTextInLanguage, LanguageStringKey, setLanguage } from './lang/helpers';
 import { RuleAliasSuggest } from './cm6/rule-alias-suggester';
-import { AfterFileChangeLintTimes, DEFAULT_SETTINGS, LinterSettings, moveDefaultArrayStyleToCommonStyles } from './settings-data';
+import { AfterFileChangeLintTimes, DEFAULT_SETTINGS, LinterSettings, moveDefaultArrayStyleToCommonStyles, WorkerTimeouts } from './settings-data';
 import AsyncLock from 'async-lock';
 import { warn } from 'loglevel';
 import { CustomAutoCorrectContent } from './settings-data';
@@ -160,6 +160,9 @@ export default class LinterPlugin extends Plugin {
     }
     if (typeof this.settings.logLevel === 'number') {
       this.settings.logLevel = convertNumberToLogLevel(this.settings.logLevel);
+    }
+    if (!Object.values(WorkerTimeouts).includes(this.settings.workerTimeout)) {
+      this.settings.workerTimeout = WorkerTimeouts.None;
     }
 
     setLogLevel(this.settings.logLevel);

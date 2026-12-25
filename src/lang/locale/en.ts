@@ -128,7 +128,8 @@ export default {
     'unexpected-pre-table-content': 'Trying to trim the start of a table row resulted in an unexpected result finding some non-whitespace value in blockquote prior to the table row start for "{TABLE_ROW}" and start of line "{START_OF_LINE}".',
 
     // worker
-    'worker-identifier': 'Linter Web Worker {NUM}'
+    'worker-identifier': 'Linter Web Worker {NUM}',
+    'worker-timeout': 'Linting skipped for \'{FILE_NAME}\': it took longer than the background worker timeout ({TIMEOUT}).',
   },
 
   'validation': {
@@ -266,6 +267,10 @@ export default {
       'override-locale': {
         'name': 'Override locale',
         'description': 'Set this if you want to use a locale different from the default',
+      },
+      'worker-timeout': {
+        'name': 'Background worker timeout',
+        'description': 'How long a background worker can spend linting a file before it is stopped. The file is skipped without being changed and a warning is shown.',
       },
       'same-as-system-locale': 'Same as system ({SYS_LOCALE})',
       'yaml-aliases-section-style': {
@@ -1100,6 +1105,12 @@ export default {
     'after 15 seconds': 'After 15 seconds',
     'after 30 seconds': 'After 30 seconds',
     'after 1 minute': 'After 1 minute',
+    'none': 'None',
+    '30 seconds': '30 seconds',
+    '1 minute': '1 minute',
+    '5 minutes': '5 minutes',
+    '15 minutes': '15 minutes',
+    '30 minutes': '30 minutes',
     // yaml-timestamp.ts
     'file system': 'File system',
     'frontmatter': 'YAML frontmatter',
