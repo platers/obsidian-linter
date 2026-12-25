@@ -27,6 +27,11 @@ ruleTest({
       after: '1. one\n2. two\n- [ ] three\n+ [x] four\n* [X] five',
     },
     {
+      testName: 'Normalizes horizontal whitespace after parenthesis-style ordered list markers',
+      before: '1)   Paren item 1\n2)\t  Paren item 2\n3)  [ ]  Task item',
+      after: '1) Paren item 1\n2) Paren item 2\n3) [ ]  Task item',
+    },
+    {
       testName: 'Normalizes spacing before protected content without changing it',
       before: '-  [link](url)\n-  [[wiki]]\n-  #tag\n-  [ ]  [link](url)',
       after: '- [link](url)\n- [[wiki]]\n- #tag\n- [ ] [link](url)',
