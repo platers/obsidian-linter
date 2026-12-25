@@ -10,6 +10,224 @@ import { noWhitespace } from '../utils/validation';
 
 type Style = 'Title Case' | 'ALL CAPS' | 'First letter';
 
+type HeadingSegment =
+  | { kind: 'text', start: number, end: number, inLink: boolean, afterLink: boolean }
+  | { kind: 'wikiTarget', start: number, end: number };
+
+function findWikiLink(text: string, start: number, end: number): { pipeIndex: number, linkEnd: number } | null {
+  let pipeIndex = -1;
+  let i = start + 2;
+  while (i + 1 < end) {
+    if (text[i] === '\\') {
+      i += 2;
+      continue;
+    }
+    if (text[i] === '[' && text[i + 1] === '[') {
+      return null;
+    }
+    if (text[i] === ']' && text[i + 1] === ']') {
+      return i === start + 2 ? null : { pipeIndex, linkEnd: i + 2 };
+    }
+    if (text[i] === '|' && pipeIndex === -1) {
+      if (i === start + 2) {
+        return null;
+      }
+      pipeIndex = i;
+    }
+    i++;
+  }
+  return null;
+}
+
+function hasUnescapedChar(text: string, start: number, end: number, target: string): boolean {
+  let i = start;
+  while (i < end) {
+    if (text[i] === '\\') {
+      i += 2;
+      continue;
+    }
+    if (text[i] === target) {
+      return true;
+    }
+    i++;
+  }
+  return false;
+}
+
+function hasClosingTitleQuote(text: string, start: number, end: number, quote: string): boolean {
+  let i = start;
+  while (i < end) {
+    if (text[i] === '\\') {
+      i += 2;
+      continue;
+    }
+    if (text[i] === quote) {
+      let j = i + 1;
+      while (j < end && (text[j] === ' ' || text[j] === '\t')) {
+        j++;
+      }
+      if (j < end && text[j] === ')') {
+        return true;
+      }
+    }
+    i++;
+  }
+  return false;
+}
+
+function findMarkdownLinkEnd(text: string, bracketStart: number, end: number): { labelEnd: number, linkEnd: number } | null {
+  let bracketDepth = 1;
+  let i = bracketStart + 1;
+  while (i < end) {
+    if (text[i] === '\\') {
+      i += 2;
+      continue;
+    }
+    if (text[i] === '[') {
+      bracketDepth++;
+    } else if (text[i] === ']') {
+      bracketDepth--;
+      if (bracketDepth === 0) {
+        break;
+      }
+    }
+    i++;
+  }
+
+  if (bracketDepth !== 0) {
+    return null;
+  }
+
+  const labelEnd = i;
+  if (labelEnd + 1 >= end || text[labelEnd + 1] !== '(') {
+    return null;
+  }
+
+  let parenDepth = 1;
+  let atDestStart = true;
+  let inAngle = false;
+  let inQuote: string | null = null;
+  let k = labelEnd + 2;
+  while (k < end) {
+    if (text[k] === '\\') {
+      atDestStart = false;
+      k += 2;
+      continue;
+    }
+    if (inQuote) {
+      if (text[k] === inQuote) {
+        inQuote = null;
+      }
+      k++;
+      continue;
+    }
+    if (inAngle) {
+      if (text[k] === '>') {
+        inAngle = false;
+      }
+      k++;
+      continue;
+    }
+    if (atDestStart && text[k] === '<' && hasUnescapedChar(text, k + 1, end, '>')) {
+      atDestStart = false;
+      inAngle = true;
+      k++;
+      continue;
+    }
+    if ((text[k] === '"' || text[k] === '\'') && k > labelEnd + 2 && /\s/.test(text[k - 1]) && hasClosingTitleQuote(text, k + 1, end, text[k])) {
+      atDestStart = false;
+      inQuote = text[k];
+      k++;
+      continue;
+    }
+    if (atDestStart && !/\s/.test(text[k])) {
+      atDestStart = false;
+    }
+    if (text[k] === '(') {
+      parenDepth++;
+    } else if (text[k] === ')') {
+      parenDepth--;
+      if (parenDepth === 0) {
+        return { labelEnd, linkEnd: k + 1 };
+      }
+    }
+    k++;
+  }
+
+  return null;
+}
+
+function scanHeadingSegments(headerText: string, contentStart: number, contentEnd: number): HeadingSegment[] {
+  const segments: HeadingSegment[] = [];
+  let textStart = contentStart;
+  let afterLink = false;
+  let i = contentStart;
+
+  const flushText = (end: number) => {
+    if (end > textStart) {
+      segments.push({ kind: 'text', start: textStart, end, inLink: false, afterLink });
+    }
+  };
+
+  while (i < contentEnd) {
+    if (headerText[i] === '\\' && i + 1 < contentEnd) {
+      i += 2;
+      continue;
+    }
+
+    const isWikiEmbed = headerText[i] === '!' && headerText.startsWith('[[', i + 1);
+    if (isWikiEmbed || headerText.startsWith('[[', i)) {
+      const openIndex = isWikiEmbed ? i + 1 : i;
+      const wikiLink = findWikiLink(headerText, openIndex, contentEnd);
+      if (wikiLink !== null) {
+        flushText(i);
+        if (!isWikiEmbed) {
+          const innerStart = openIndex + 2;
+          const innerEnd = wikiLink.linkEnd - 2;
+          if (wikiLink.pipeIndex !== -1) {
+            if (wikiLink.pipeIndex + 1 < innerEnd) {
+              segments.push({ kind: 'text', start: wikiLink.pipeIndex + 1, end: innerEnd, inLink: true, afterLink: false });
+            }
+          } else {
+            segments.push({ kind: 'wikiTarget', start: innerStart, end: innerEnd });
+          }
+          afterLink = true;
+        } else {
+          afterLink = false;
+        }
+        i = wikiLink.linkEnd;
+        textStart = wikiLink.linkEnd;
+        continue;
+      }
+    }
+
+    const isMarkdownImage = headerText[i] === '!' && headerText[i + 1] === '[';
+    if (isMarkdownImage || headerText[i] === '[') {
+      const bracketStart = isMarkdownImage ? i + 1 : i;
+      const link = findMarkdownLinkEnd(headerText, bracketStart, contentEnd);
+      if (link !== null) {
+        flushText(i);
+        if (!isMarkdownImage) {
+          if (bracketStart + 1 < link.labelEnd) {
+            segments.push({ kind: 'text', start: bracketStart + 1, end: link.labelEnd, inLink: true, afterLink: false });
+          }
+          afterLink = true;
+        } else {
+          afterLink = false;
+        }
+        i = link.linkEnd;
+        textStart = link.linkEnd;
+        continue;
+      }
+    }
+
+    i++;
+  }
+
+  flushText(contentEnd);
+  return segments;
+}
+
 class CapitalizeHeadingsOptions implements Options {
   style?: Style = 'Title Case';
   ignoreWords?: string[] = [
@@ -326,7 +544,7 @@ export default class CapitalizeHeadings extends RuleBuilder<CapitalizeHeadingsOp
       descriptionKey: 'rules.capitalize-headings.description',
       type: RuleType.HEADING,
       hasSpecialExecutionOrder: true, // this is meant to run at the end after all headers have been updated, added, or removed from the file
-      ruleIgnoreTypes: [IgnoreTypes.code, IgnoreTypes.inlineCode, IgnoreTypes.yaml, IgnoreTypes.link, IgnoreTypes.wikiLink, IgnoreTypes.tag],
+      ruleIgnoreTypes: [IgnoreTypes.code, IgnoreTypes.inlineCode, IgnoreTypes.yaml, IgnoreTypes.image, IgnoreTypes.tag],
     });
   }
   get OptionsClass(): new () => CapitalizeHeadingsOptions {
@@ -338,81 +556,142 @@ export default class CapitalizeHeadings extends RuleBuilder<CapitalizeHeadingsOp
     for (const match of projection.text.matchAll(allHeadersRegex)) {
       // skip empty headers as there is nothing to capitalize (see https://github.com/platers/obsidian-linter/issues/1531)
       if (!match[4] || match[4].trim() == '') {
-        continue
+        continue;
       }
 
+      const contentStart = match[1].length + match[2].length + match[3].length;
+      const contentEnd = contentStart + match[4].length;
       const addReplacement = (startIndex: number, endIndex: number, value: string) => {
         const range = projection.editRangeToSource({ startIndex: match.index + startIndex, endIndex: match.index + endIndex });
         if (range && text.substring(range.startIndex, range.endIndex) !== value) {
           replacements.push({ ...range, value });
         }
       };
-      if (options.style === 'ALL CAPS') {
-        // Case conversion can expand a character (ß -> SS). Never uppercase protected text,
-        // including tokens that the old case-insensitive restore would have restored unchanged.
-        let offset = 0;
-        for (const character of match[0]) {
-          addReplacement(offset, offset + character.length, character.toUpperCase());
-          offset += character.length;
-        }
-        continue;
-      }
 
-      const words = [...match[0].matchAll(whitespaceSplitterRegex)];
-      const capitalizedWords = this.capitalizeHeading(match[0], options).split(' ');
-      let cursor = 0;
-      for (let index = 0; index < words.length; index++) {
-        const word = words[index];
-        addReplacement(cursor, word.index, index === 0 ? '' : ' ');
-        addReplacement(word.index, word.index + word[0].length, capitalizedWords[index]);
-        cursor = word.index + word[0].length;
-      }
-      addReplacement(cursor, match[0].length, '');
+      this.collectHeadingReplacements(match, contentStart, contentEnd, options, addReplacement);
     }
     return applyNonOverlappingReplacements(text, replacements);
   }
   capitalizeHeading(text: string, options: CapitalizeHeadingsOptions): string {
-    return text.replace(allHeadersRegex, (headerText: string) => {
-      if (options.style === 'ALL CAPS') {
-        return headerText.toUpperCase(); // convert full heading to uppercase
+    const replacements: textReplacement[] = [];
+    for (const match of text.matchAll(allHeadersRegex)) {
+      if (!match[4] || match[4].trim() == '') {
+        continue;
       }
 
-      const capitalizeJustFirstLetter = options.style === 'First letter';
-      // split by whitespace
-      const headerWords = headerText.match(whitespaceSplitterRegex);
-      if (!headerWords) {
-        return headerText;
+      const contentStart = match[1].length + match[2].length + match[3].length;
+      const contentEnd = contentStart + match[4].length;
+      this.collectHeadingReplacements(match, contentStart, contentEnd, options, (startIndex, endIndex, value) => {
+        if (match[0].substring(startIndex, endIndex) !== value) {
+          replacements.push({ startIndex: match.index + startIndex, endIndex: match.index + endIndex, value });
+        }
+      });
+    }
+
+    return applyNonOverlappingReplacements(text, replacements);
+  }
+  private collectHeadingReplacements(
+    match: RegExpMatchArray,
+    contentStart: number,
+    contentEnd: number,
+    options: CapitalizeHeadingsOptions,
+    addReplacement: (startIndex: number, endIndex: number, value: string) => void,
+  ): void {
+    const headerText = match[0];
+    const segments = scanHeadingSegments(headerText, contentStart, contentEnd);
+
+    if (options.style === 'ALL CAPS') {
+      // Case conversion can expand a character (ß -> SS). Never uppercase protected text,
+      // including tokens that the old case-insensitive restore would have restored unchanged.
+      for (const segment of segments) {
+        if (segment.kind !== 'text') {
+          continue;
+        }
+        let offset = segment.start;
+        for (const character of headerText.slice(segment.start, segment.end)) {
+          addReplacement(offset, offset + character.length, character.toUpperCase());
+          offset += character.length;
+        }
+      }
+      return;
+    }
+
+    // Match the existing non-ALL-CAPS whitespace normalization outside links without altering spaces inside link labels.
+    if (match[1].length > 0) {
+      addReplacement(0, match[1].length, '');
+    }
+    addReplacement(match[1].length + match[2].length, contentStart, ' ');
+    if (match[5]) {
+      const closingHashOffset = match[5].indexOf('#');
+      addReplacement(contentEnd, contentEnd + closingHashOffset, ' ');
+    }
+
+    const capitalizeJustFirstLetter = options.style === 'First letter';
+    const startingCustomRegexGroup = !options.startingWordIgnoreCharacters ? '' : `[${escapeRegExp(options.startingWordIgnoreCharacters)}]?`;
+    const endingCustomRegexGroup = !options.endingWordIgnoreCharacters ? '' : `[${escapeRegExp(options.endingWordIgnoreCharacters)}]*`;
+    const wordRegex = new RegExp(`^${startingCustomRegexGroup}[\\p{L}’'-]{1,}${endingCustomRegexGroup}$`, 'u');
+    const keepCasing = options.ignoreWords;
+    const ignoreShortWords = options.lowercaseWords;
+    const isWordToken = (token: string): boolean => Boolean(token.match(wordRegex)) && token !== '-' && token !== '\'';
+
+    let firstWord = true;
+    let stopCapitalizingWords = false;
+    for (const segment of segments) {
+      const segmentText = headerText.slice(segment.start, segment.end);
+      if (segment.kind === 'wikiTarget') {
+        if (!stopCapitalizingWords && segmentText.split(/[\s/#^]+/).some((part) => isWordToken(part))) {
+          firstWord = false;
+          if (options.ignoreCasedWords && capitalizeJustFirstLetter) {
+            stopCapitalizingWords = true;
+          }
+        }
+        continue;
       }
 
-      const startingCustomRegexGroup = options.startingWordIgnoreCharacters?.length == 0 ? '' : `[${escapeRegExp(options.startingWordIgnoreCharacters)}]?`;
-      const endingCustomRegexGroup = options.endingWordIgnoreCharacters?.length == 0 ? '' : `[${escapeRegExp(options.endingWordIgnoreCharacters)}]*`;
-      const wordRegex = new RegExp(`^${startingCustomRegexGroup}[\\p{L}’'-]{1,}${endingCustomRegexGroup}$`, 'u');
-      const keepCasing = options.ignoreWords;
-      const ignoreShortWords = options.lowercaseWords;
-      let firstWord = true;
-      for (let j = 1; j < headerWords.length; j++) {
+      if (!segment.inLink) {
+        for (const wsMatch of segmentText.matchAll(/\s+/g)) {
+          const wsStart = segment.start + wsMatch.index;
+          const wsEnd = wsStart + wsMatch[0].length;
+          addReplacement(wsStart, wsEnd, wsEnd === headerText.length ? '' : ' ');
+        }
+      }
+
+      if (stopCapitalizingWords) {
+        continue;
+      }
+
+      for (const tokenMatch of segmentText.matchAll(whitespaceSplitterRegex)) {
+        if (segment.afterLink && tokenMatch.index === 0) {
+          continue;
+        }
+
+        const word = tokenMatch[0];
         // based on https://stackoverflow.com/a/62032796 "/\p{L}/u" accounts for all unicode letters across languages
-        const isWord = headerWords[j].match(wordRegex);
-        if (!isWord || headerWords[j] === '-' || headerWords[j] === '\'') {
+        if (!isWordToken(word)) {
           continue;
         }
 
         let indexToCapitalize = 0;
-        if (options.startingWordIgnoreCharacters?.includes(headerWords[j][0])) {
+        if (word.length > 1 && options.startingWordIgnoreCharacters?.includes(word[0])) {
           indexToCapitalize = 1;
         }
 
-        const ignoreCasedWord = options.ignoreCasedWords && headerWords[j] !== headerWords[j].toLowerCase();
-        const keepWordCasing = ignoreCasedWord || keepCasing.includes(headerWords[j]);
+        const ignoreCasedWord = options.ignoreCasedWords && word !== word.toLowerCase();
+        const keepWordCasing = ignoreCasedWord || keepCasing.includes(word);
         if (!keepWordCasing) {
-          headerWords[j] = headerWords[j].toLowerCase();
-          const ignoreWord = ignoreShortWords.includes(headerWords[j]);
+          let updatedWord = word.toLowerCase();
+          const ignoreWord = ignoreShortWords.includes(updatedWord);
           if ((!ignoreWord && !capitalizeJustFirstLetter) || firstWord === true) {
             if (indexToCapitalize === 0) {
-              headerWords[j] = headerWords[j][indexToCapitalize].toUpperCase() + headerWords[j].slice(indexToCapitalize + 1);
+              updatedWord = updatedWord[0].toUpperCase() + updatedWord.slice(1);
             } else {
-              headerWords[j] = headerWords[j][0] + headerWords[j][indexToCapitalize].toUpperCase() + headerWords[j].slice(indexToCapitalize + 1);
+              updatedWord = updatedWord[0] + updatedWord[indexToCapitalize].toUpperCase() + updatedWord.slice(indexToCapitalize + 1);
             }
+          }
+
+          if (updatedWord !== word) {
+            const wordStart = segment.start + tokenMatch.index;
+            addReplacement(wordStart, wordStart + word.length, updatedWord);
           }
         }
 
@@ -420,12 +699,11 @@ export default class CapitalizeHeadings extends RuleBuilder<CapitalizeHeadingsOp
 
         // if the user wants to keep casing and capitalize just the first letter then there is no need to lowercase any other word after the first word
         if (options.ignoreCasedWords && capitalizeJustFirstLetter) {
+          stopCapitalizingWords = true;
           break;
         }
       }
-
-      return headerWords.join(' ');
-    });
+    }
   }
   get exampleBuilders(): ExampleBuilder<CapitalizeHeadingsOptions>[] {
     return [

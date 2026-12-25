@@ -18,7 +18,7 @@ ruleTest({
     {
       testName: 'Uppercases heading text without changing ignored constructs or expanding their casing',
       before: '# straße `mixed ß` [[mixed]] [mixed](url) #mixed',
-      after: '# STRASSE `mixed ß` [[mixed]] [mixed](url) #mixed',
+      after: '# STRASSE `mixed ß` [[mixed]] [MIXED](url) #mixed',
       options: { style: 'ALL CAPS' },
     },
     {
@@ -268,6 +268,122 @@ ruleTest({
       `,
       after: dedent`
         #${' '}
+      `,
+      options: {
+        style: 'Title Case',
+      },
+    },
+    { // accounts for https://github.com/platers/obsidian-linter/issues/1117
+      testName: 'Capitalizes link display text with ALL CAPS while preserving link destinations, bare wiki links, embeds, and inline code',
+      before: dedent`
+        # hello [world](https://example.com)
+        # hello [the world](https://example.com/path) and [again](https://example.org/Path_(1))
+        # hello [[my-page|my world]] and [[bare-page]]
+        # hello ![[image.png]] ![[image.png|caption]] ![alt text](img.png)
+        # hello [\`code\` world](https://example.com) [[page|\`code\` alias]]
+        # straße [straße](https://example.com/straße) [[page|straße]]
+        # [[1] hello](https://example.com) and [hello \\[world\\]](https://example.com)
+      `,
+      after: dedent`
+        # HELLO [WORLD](https://example.com)
+        # HELLO [THE WORLD](https://example.com/path) AND [AGAIN](https://example.org/Path_(1))
+        # HELLO [[my-page|MY WORLD]] AND [[bare-page]]
+        # HELLO ![[image.png]] ![[image.png|caption]] ![alt text](img.png)
+        # HELLO [\`code\` WORLD](https://example.com) [[page|\`code\` ALIAS]]
+        # STRASSE [STRASSE](https://example.com/straße) [[page|STRASSE]]
+        # [[1] HELLO](https://example.com) AND [HELLO \\[WORLD\\]](https://example.com)
+      `,
+      options: {
+        style: 'ALL CAPS',
+      },
+    },
+    { // accounts for https://github.com/platers/obsidian-linter/issues/1117
+      testName: 'Capitalizes link display text with Title Case while preserving link targets, embeds, and suffixes',
+      before: dedent`
+        # hello [world](https://example.com)
+        # [the world](https://example.com) of [the rings](https://example.org)
+        # hello [[my-page|the world]] and [[my-page|iPhone app]]
+        # [[my-page|the world]] of [[other-page]]
+        # [[Book]] of the world
+        # ![[image.png|caption]] hello ![alt text](my image.png) [world](my page.md)
+        # [[note|cat]]s and [link](https://example.com)'s guide
+      `,
+      after: dedent`
+        # Hello [World](https://example.com)
+        # [The World](https://example.com) of [the Rings](https://example.org)
+        # Hello [[my-page|the World]] and [[my-page|iPhone App]]
+        # [[my-page|The World]] of [[other-page]]
+        # [[Book]] of the World
+        # ![[image.png|caption]] Hello ![alt text](my image.png) [World](my page.md)
+        # [[note|Cat]]s and [Link](https://example.com)'s Guide
+      `,
+      options: {
+        style: 'Title Case',
+      },
+    },
+    { // accounts for https://github.com/platers/obsidian-linter/issues/1117
+      testName: 'Capitalizes first letter in link display text when ignore cased words is enabled',
+      before: dedent`
+        # [hello](https://example.com) world
+        # [hello world](https://example.com) Again
+        # [[page|hello world]] again
+        # [[docker]] world
+        # [[2024-01-01]] world
+        # 1. [hello](https://example.com) world
+        # ![[image.png]] hello world
+        # ![alt text](img.png) hello world
+        # [![alt](img.png) hello](https://example.com) world
+      `,
+      after: dedent`
+        # [Hello](https://example.com) world
+        # [Hello world](https://example.com) Again
+        # [[page|Hello world]] again
+        # [[docker]] world
+        # [[2024-01-01]] World
+        # 1. [Hello](https://example.com) world
+        # ![[image.png]] Hello world
+        # ![alt text](img.png) Hello world
+        # [![alt](img.png) Hello](https://example.com) world
+      `,
+      options: {
+        style: 'First letter',
+        ignoreCasedWords: true,
+      },
+    },
+    { // accounts for https://github.com/platers/obsidian-linter/issues/1117
+      testName: 'Capitalizes first letter and lowercases subsequent words across regular text and link display text when ignore cased words is disabled',
+      before: dedent`
+        # [hello World](https://example.com) Again
+        # hello [World](https://example.com) And [[page|Another World]]
+        # [[page|hello World]] And [iPhone Case](https://example.com)
+        # [[Docker]] World
+      `,
+      after: dedent`
+        # [Hello world](https://example.com) again
+        # Hello [world](https://example.com) and [[page|another world]]
+        # [[page|Hello world]] and [iPhone case](https://example.com)
+        # [[Docker]] world
+      `,
+      options: {
+        style: 'First letter',
+        ignoreCasedWords: false,
+      },
+    },
+    { // accounts for https://github.com/platers/obsidian-linter/issues/1117
+      testName: 'Handles escaped brackets and complex link destinations in headings',
+      before: dedent`
+        # [hello \\[world\\]](https://example.com) and [foo \\] baz](https://example.com)
+        # [hello](https://en.wikipedia.org/wiki/Markdown_(markup_language)) and [world](<my (page).md>)
+        # [hello](https://example.com "title with ) paren") and [world](notes '26.md)
+        # \\[not\\](https://example.com) \\\\[real link](https://example.com)
+        # [[1] hello](https://example.com) and [world](a < b) and [[|not a wiki link]]
+      `,
+      after: dedent`
+        # [Hello \\[world\\]](https://example.com) and [Foo \\] Baz](https://example.com)
+        # [Hello](https://en.wikipedia.org/wiki/Markdown_(markup_language)) and [World](<my (page).md>)
+        # [Hello](https://example.com "title with ) paren") and [World](notes '26.md)
+        # \\[not\\](https://example.com) \\\\[Real Link](https://example.com)
+        # [[1] Hello](https://example.com) and [World](a < b) and [[|not a Wiki link]]
       `,
       options: {
         style: 'Title Case',
