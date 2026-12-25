@@ -197,6 +197,7 @@ function getLineEnd(text: string, offset: number): number {
  */
 function findKeyColon(line: string, keyStartInLine: number,): number {
   let quote: '"' | '\'' | null = null;
+  let quoteClosedAt = -1;
 
   for (let index = keyStartInLine; index < line.length; index++) {
     const character = line[index];
@@ -209,10 +210,12 @@ function findKeyColon(line: string, keyStartInLine: number,): number {
          */
         if (quote === '"' && line[index - 1] !== '\\') {
           quote = null;
+          quoteClosedAt = index;
         } else if (quote === '\'' && line[index + 1] === '\'') {
           index++;
         } else if (quote === '\'') {
           quote = null;
+          quoteClosedAt = index;
         }
       }
 
@@ -224,8 +227,14 @@ function findKeyColon(line: string, keyStartInLine: number,): number {
       continue;
     }
 
+    // a colon ends a plain key only when whitespace or the end of the line follows it, so the key in
+    // `dc:identifier: value` is `dc:identifier`, not `dc`; right after a quoted key the colon ends the
+    // key whatever follows it, as in the flow mapping `{"a":b}`
     if (character === ':') {
-      return index;
+      const next = line[index + 1];
+      if (index === quoteClosedAt + 1 || next === undefined || next === ' ' || next === '\t' || next === '\r') {
+        return index;
+      }
     }
   }
 
