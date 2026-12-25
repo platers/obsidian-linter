@@ -213,5 +213,99 @@ ruleTest({
       `,
       options: {style: 'space'},
     },
+    { // accounts for https://github.com/platers/obsidian-linter/issues/1181
+      testName: 'List item continuation paragraphs in a blockquote retain their indentation when `style=space`',
+      before: dedent`
+        >- List item 1.
+        >
+        > - List item 2.
+        >
+        >    Second paragraph.
+        >
+        >- List item 3.
+      `,
+      after: dedent`
+        > - List item 1.
+        >
+        > - List item 2.
+        >
+        >    Second paragraph.
+        >
+        > - List item 3.
+      `,
+      options: {style: 'space'},
+    },
+    { // accounts for https://github.com/platers/obsidian-linter/issues/1181
+      testName: 'List item continuation paragraphs in a blockquote retain their indentation when `style=no space`',
+      before: dedent`
+        >- List item 1.
+        > 
+        > - List item 2.
+        > 
+        >    Second paragraph.
+        >
+        > > - Nested list item.
+        > > 
+        > >    Nested continuation paragraph.
+      `,
+      after: dedent`
+        >- List item 1.
+        >
+        > - List item 2.
+        >
+        >    Second paragraph.
+        >
+        >> - Nested list item.
+        >>
+        >>    Nested continuation paragraph.
+      `,
+      options: {style: 'no space'},
+    },
+    { // accounts for https://github.com/platers/obsidian-linter/issues/1181
+      testName: 'Nested blockquotes, ordered lists, and checklists preserve list continuation indentation while non-list paragraphs still normalize',
+      before: dedent`
+        >>1. Ordered item 1.
+        >>
+        >>    Ordered continuation paragraph.
+        >>
+        >> - [ ] Checklist item.
+        >>
+        >>    Checklist continuation paragraph.
+        >
+        > Normal paragraph.
+        >   Extra spaces outside list.
+      `,
+      after: dedent`
+        > > 1. Ordered item 1.
+        > >
+        > >    Ordered continuation paragraph.
+        > >
+        > > - [ ] Checklist item.
+        > >
+        > >    Checklist continuation paragraph.
+        >
+        > Normal paragraph.
+        > Extra spaces outside list.
+      `,
+      options: {style: 'space'},
+    },
+    { // accounts for https://github.com/platers/obsidian-linter/issues/1181
+      testName: 'A blockquote nested inside an outer list item still normalizes its own non-list indicator spacing',
+      before: dedent`
+        - Outer list item
+          >   Extra spaces inside nested blockquote
+          >   - Inner list item
+          >
+          >     Inner list second paragraph
+      `,
+      after: dedent`
+        - Outer list item
+          > Extra spaces inside nested blockquote
+          >   - Inner list item
+          >
+          >     Inner list second paragraph
+      `,
+      options: {style: 'space'},
+    },
   ],
 });
