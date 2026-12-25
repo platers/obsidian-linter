@@ -62,7 +62,7 @@ export default class MoveTagsToYaml extends RuleBuilder<MoveTagsToYamlOptions> {
 
     text = initYAML(projection.text);
     text = formatYAML(text, (text: string) => {
-      text = text.replace('---\n', '').replace('---', '');
+      text = text.replace(/^---\n/, '').replace(/---$/, '');
 
       let tagValue: string[] = [];
       let existingTagKey = OBSIDIAN_TAG_KEY;
