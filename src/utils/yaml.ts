@@ -303,11 +303,19 @@ function getYamlValueRange(yaml: string, pair: YamlPair): { start: number; end: 
   /*
    * A CST node does not include an inline comment. Keep an inline comment
    * attached to the returned value and to the section being replaced.
+   *
+   * A block value ends at the start of the next line. A comment there is on
+   * its own line, so it is not part of the value:
+   *
+   *   key:
+   *     - first
+   *   # not an inline comment
    */
+  const valueEndsAtLineStart = yaml[valueNodeEnd - 1] === '\n';
   const valueLineEnd = getLineEnd(yaml, valueNodeEnd);
   const textAfterValue = yaml.substring(valueNodeEnd, valueLineEnd);
 
-  if (/^[ \t]*#/.test(textAfterValue)) {
+  if (!valueEndsAtLineStart && /^[ \t]*#/.test(textAfterValue)) {
     valueEnd = valueLineEnd;
   }
 
