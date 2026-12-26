@@ -352,7 +352,45 @@ function getYamlSectionRange(yaml: string, pair: YamlPair): { start: number; end
   return { start, end };
 }
 
-export function getYamlSectionValue(yaml: string, rawKey: string, allowNestedKey: boolean = true): string | null {
+/**
+ * Splits the source of a value from the inline comments in its range. An inline comment is either after the value or,
+ * when the value is empty or starts on the next line, right after the key:
+ *
+ *   key: [first] # comment
+ *   key: # comment
+ *     - first
+ */
+function splitYamlValueAndComment(yaml: string, pair: YamlPair, valueRange: { start: number; end: number }): { value: string; comment: string } {
+  let { start, end } = valueRange;
+  let comment = '';
+
+  // a value cannot start with `#` unless it is quoted
+  if (yaml[start] === '#') {
+    const keyLineEnd = getLineEnd(yaml, start);
+    const keyColon = yaml.lastIndexOf(':', start);
+    comment = yaml.substring(keyColon + 1, keyLineEnd);
+    start = keyLineEnd;
+  }
+
+  const valueNodeEnd = getYamlNodeEnd(pair.value);
+  if (valueNodeEnd != null && valueNodeEnd > start) {
+    comment += yaml.substring(valueNodeEnd, end);
+    end = valueNodeEnd;
+  }
+
+  return { value: yaml.substring(start, end), comment };
+}
+
+/**
+ * Gets the raw value of a key.
+ * @param {string} yaml - The YAML text
+ * @param {string} rawKey - The key to get the value of
+ * @param {boolean} allowNestedKey - Whether or not to also look for the key in nested maps
+ * @param {boolean} includeComment - Whether or not to include the inline comment of the value. It is not needed to keep
+ * the comment when the value gets replaced since setYamlSection already does that.
+ * @return {string | null} The raw value of the key or null if it is not present
+ */
+export function getYamlSectionValue(yaml: string, rawKey: string, allowNestedKey: boolean = true, includeComment: boolean = false): string | null {
   const pair = getYamlPair(yaml, rawKey, allowNestedKey);
 
   if (!pair) {
@@ -363,6 +401,10 @@ export function getYamlSectionValue(yaml: string, rawKey: string, allowNestedKey
 
   if (!valueRange) {
     return null;
+  }
+
+  if (!includeComment) {
+    return splitYamlValueAndComment(yaml, pair, valueRange).value;
   }
 
   return yaml.substring(valueRange.start, valueRange.end);
@@ -381,8 +423,9 @@ export function setYamlSection(yaml: string, rawKey: string, rawValue: string, a
 function replaceYamlPairSection(yaml: string, pair: YamlPair, rawValue: string): string {
   const sectionRange = getYamlSectionRange(yaml, pair);
   const keyRange = getYamlKeySourceRange(yaml, pair);
+  const valueRange = getYamlValueRange(yaml, pair);
 
-  if (!sectionRange || !keyRange) {
+  if (!sectionRange || !keyRange || !valueRange) {
     return yaml;
   }
 
@@ -397,7 +440,15 @@ function replaceYamlPairSection(yaml: string, pair: YamlPair, rawValue: string):
    */
   const originalKey = yaml.substring(keyRange.start, keyRange.end).trimEnd();
 
-  const replacement = `${indentation}${originalKey}:${rawValue}\n`;
+  /*
+   * Keep the inline comment at the end of the first line. After the last line
+   * of a block array it would belong to the last item.
+   */
+  const { comment } = splitYamlValueAndComment(yaml, pair, valueRange);
+  const firstLineEnd = getLineEnd(rawValue, 0);
+  const value = rawValue.substring(0, firstLineEnd) + comment + rawValue.substring(firstLineEnd);
+
+  const replacement = `${indentation}${originalKey}:${value}\n`;
 
   return yaml.substring(0, sectionRange.start) + replacement + yaml.substring(sectionRange.end);
 }
@@ -989,7 +1040,7 @@ export function moveDisabledRulesIntoLinterNamespace(text: string): string {
   }
 
   // a multi-line value includes its trailing newline, which setting the value adds back
-  const oldValue = getYamlSectionValue(yaml, DISABLED_RULES_KEY, false)?.trimEnd();
+  const oldValue = getYamlSectionValue(yaml, DISABLED_RULES_KEY, false, true)?.trimEnd();
   if (oldValue == null || !canEditLinterNamespace(yaml)) {
     return text;
   }
@@ -1017,7 +1068,7 @@ export function moveTitleAliasHelperIntoLinterNamespace(text: string): string {
   }
 
   // a multi-line value includes its trailing newline, which setting the value adds back
-  const oldValue = getYamlSectionValue(yaml, DEFAULT_LINTER_ALIASES_HELPER_KEY, false)?.trimEnd();
+  const oldValue = getYamlSectionValue(yaml, DEFAULT_LINTER_ALIASES_HELPER_KEY, false, true)?.trimEnd();
   if (oldValue == null || !canEditLinterNamespace(yaml)) {
     return text;
   }

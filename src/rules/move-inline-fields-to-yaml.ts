@@ -121,7 +121,8 @@ export default class MoveInlineFieldsToYaml extends RuleBuilder<MoveInlineFields
       if (existingValue == null || options.howToHandleExistingKeys === 'Overwrite') {
         yamlValue = this.formatValues(newValues, existingArrayFormat, listKey, options);
       } else if (options.howToHandleExistingKeys === 'Merge into list') {
-        let existingValues = this.getMergeableValues(existingValue);
+        // the inline comment is included here so that a value with a comment is left alone
+        let existingValues = this.getMergeableValues(getYamlSectionValue(existingYaml, key, false, true));
         if (existingValues == null) {
           continue;
         } else if (listKey === OBSIDIAN_TAG_KEY) {

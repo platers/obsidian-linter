@@ -420,5 +420,20 @@ ruleTest({
         body #tag
       `,
     },
+    { // accounts for https://github.com/platers/obsidian-linter/issues/1719
+      testName: 'An inline comment on a tags key without a value is not turned into tags',
+      before: dedent`
+        ---
+        tags: # x
+        ---
+        body #tag
+      `,
+      after: dedent`
+        ---
+        tags: [tag] # x
+        ---
+        body #tag
+      `,
+    },
   ],
 });

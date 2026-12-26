@@ -80,5 +80,18 @@ ruleTest({
         tagArrayStyle: ArrayFormats.MultiLine,
       },
     },
+    { // accounts for https://github.com/platers/obsidian-linter/issues/1719
+      testName: 'An inline comment after a single-line array is not sorted into the array',
+      before: dedent`
+        ---
+        tags: [b, a] # x
+        ---
+      `,
+      after: dedent`
+        ---
+        tags: [a, b] # x
+        ---
+      `,
+    },
   ],
 });
