@@ -4,10 +4,15 @@ import {ruleTest} from './common';
 ruleTest({
   RuleBuilderClass: RemoveLeftoverFootnotesFromQuoteOnPaste,
   testCases: [
-    {
-      testName: 'Preserves existing removal inside fenced code, which this paste rule does not ignore',
-      before: '```\nText.50\n```',
-      after: '```\nText\n```',
+    { // accounts for https://github.com/platers/obsidian-linter/issues/1364
+      testName: 'Leaves pasted fenced code unchanged',
+      before: '```sh\nfor i in {1..4}; do echo Text.50; done\n```',
+      after: '```sh\nfor i in {1..4}; do echo Text.50; done\n```',
+    },
+    { // accounts for https://github.com/platers/obsidian-linter/issues/1364
+      testName: 'Leaves pasted inline code unchanged while still removing leftover footnotes outside of it',
+      before: 'Run `echo {1..4}` to count.12',
+      after: 'Run `echo {1..4}` to count',
     },
     {
       testName: 'Leaves leftover footnotes inside a disabled section unchanged',
