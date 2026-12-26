@@ -1,6 +1,6 @@
 import { getAllTablesInText } from './mdast';
 import { ProtectedRanges } from './protected-ranges';
-import { makeSureContentHasEmptyLinesAddedBeforeAndAfter, unescapeMarkdownSpecialCharacters } from './strings';
+import { makeSureContentHasEmptyLinesAddedBeforeAndAfter, replaceTextRanges, textReplacement, unescapeMarkdownSpecialCharacters } from './strings';
 
 // Useful regexes
 export const allHeadersRegex = /^([ \t]*)(#+)([ \t]+)([^\n\r]*?)([ \t]+#+)?$/gm;
@@ -81,22 +81,24 @@ export function escapeRegExp(string: string): string {
 /**
  * Removes spaces from around the wiki link text
  * @param {string} text The text to remove the space from around wiki link text
+ * @param {ProtectedRanges} protectedRanges The regions whose wiki links must be left alone
  * @return {string} The text without space around wiki link link text
  */
-export function removeSpacesInWikiLinkText(text: string): string {
-  const linkMatches = text.match(wikiLinkRegex);
-  if (linkMatches) {
-    for (const link of linkMatches) {
-      // wiki link with link text
-      if (link.includes('|')) {
-        const startLinkTextPosition = link.indexOf('|');
-        const newLink = link.substring(0, startLinkTextPosition + 1) + link.substring(startLinkTextPosition + 1, link.length - 2).trim() + ']]';
-        text = text.replace(link, () => newLink);
-      }
+export function removeSpacesInWikiLinkText(text: string, protectedRanges: ProtectedRanges): string {
+  const replacements: textReplacement[] = [];
+  for (const match of text.matchAll(wikiLinkRegex)) {
+    const separatorIndex = match[0].indexOf('|');
+    // only the opening of the link is guarded, because the text of a link may contain inline code and still need trimming
+    if (separatorIndex === -1 || protectedRanges.isProtected(match.index, match.index + separatorIndex)) {
+      continue;
     }
+
+    const startIndex = match.index + separatorIndex + 1;
+    const endIndex = match.index + match[0].length - 2;
+    replacements.push({ startIndex, endIndex, value: text.substring(startIndex, endIndex).trim() });
   }
 
-  return text;
+  return replaceTextRanges(text, replacements);
 }
 
 /**

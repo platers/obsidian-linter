@@ -69,6 +69,83 @@ ruleTest({
         [[Page|Save $$ now]]
       `,
     },
+    {
+      testName: 'A wiki link in a section the linter was told to leave alone keeps its spacing',
+      before: dedent`
+        [[page| trimmed ]]
+
+        <!-- linter-disable -->
+        [[page| left alone ]]
+        <!-- linter-enable -->
+      `,
+      after: dedent`
+        [[page|trimmed]]
+
+        <!-- linter-disable -->
+        [[page| left alone ]]
+        <!-- linter-enable -->
+      `,
+    },
+    {
+      testName: 'A wiki link that is also in an ignored section only loses its spacing outside of it',
+      before: dedent`
+        [ link before it ](path/fileName.md)
+
+        <!-- linter-disable -->
+        [[page| same text ]]
+        <!-- linter-enable -->
+
+        [[page| same text ]]
+      `,
+      after: dedent`
+        [link before it](path/fileName.md)
+
+        <!-- linter-disable -->
+        [[page| same text ]]
+        <!-- linter-enable -->
+
+        [[page|same text]]
+      `,
+    },
+    {
+      testName: 'A bash conditional that looks like a wiki link keeps its spacing in a code block',
+      before: dedent`
+        \`\`\`bash
+        if [[ $answer =~ ^(y|yes) ]]; then echo ok; fi
+        \`\`\`
+      `,
+      after: dedent`
+        \`\`\`bash
+        if [[ $answer =~ ^(y|yes) ]]; then echo ok; fi
+        \`\`\`
+      `,
+    },
+    {
+      testName: 'Wiki link syntax in inline code and math blocks keeps its spacing',
+      before: dedent`
+        Write \`[[page| text ]]\` to link to a page.
+
+        $$
+        [[a| b ]]
+        $$
+      `,
+      after: dedent`
+        Write \`[[page| text ]]\` to link to a page.
+
+        $$
+        [[a| b ]]
+        $$
+      `,
+    },
+    {
+      testName: 'Inline code in link text does not stop the spacing around the text from being removed',
+      before: dedent`
+        [[page| \`code\` ]] and [ \`code\` ](path/fileName.md)
+      `,
+      after: dedent`
+        [[page|\`code\`]] and [\`code\`](path/fileName.md)
+      `,
+    },
   ],
 });
 

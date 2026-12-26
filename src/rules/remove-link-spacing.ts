@@ -3,7 +3,8 @@ import RuleBuilder, {ExampleBuilder, OptionBuilderBase} from './rule-builder';
 import dedent from 'ts-dedent';
 import {removeSpacesInLinkText} from '../utils/mdast';
 import {removeSpacesInWikiLinkText} from '../utils/regex';
-import {ProtectedRanges} from '../utils/protected-ranges';
+import {IgnoreTypes} from '../utils/ignore-types';
+import {LintContext, ProtectedRanges} from '../utils/protected-ranges';
 
 class RemoveLinkSpacingOptions implements Options {}
 
@@ -21,7 +22,10 @@ export default class RemoveLinkSpacing extends RuleBuilder<RemoveLinkSpacingOpti
   }
   apply(text: string, options: RemoveLinkSpacingOptions, protectedRanges: ProtectedRanges): string {
     text = removeSpacesInLinkText(text, protectedRanges);
-    return removeSpacesInWikiLinkText(text);
+    // Wiki links are found with a regex rather than in the parsed document, so code and math have to be ruled out here.
+    // The ranges are looked up again because the text may have just changed.
+    const wikiLinkProtectedRanges = LintContext.for(text).protectedRangesFor([...this.ignoreTypes, IgnoreTypes.code, IgnoreTypes.inlineCode, IgnoreTypes.math]);
+    return removeSpacesInWikiLinkText(text, wikiLinkProtectedRanges);
   }
   get exampleBuilders(): ExampleBuilder<RemoveLinkSpacingOptions>[] {
     return [
