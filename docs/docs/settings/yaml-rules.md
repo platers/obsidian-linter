@@ -1860,3 +1860,137 @@ title: Filename
 
 ``````
 </details>
+
+## YAML UID
+
+Alias: `yaml-uid`
+
+Inserts a unique id (a UUID) into the YAML frontmatter when the note does not have one. An id that is already there is never changed.
+
+### Options
+
+| Name | Description | List Items | Default Value |
+| ---- | ----------- | ---------- | ------------- |
+| `UID key` | Which YAML key to use for the unique id | N/A | `uid` |
+| `Format` | The kind of UUID to make for a note that does not have an id | `uuid-v4`: A random UUIDv4<br/><br/>`uuid-v7`: A UUIDv7, which starts with the time the file was created, so that ids sort by age | `uuid-v4` |
+| `Replace invalid values` | Also replace a value that is not a UUID, such as a template placeholder that was never filled in. A valid UUID of any version is never replaced, so changing the format does not change ids that are already there. | N/A | false |
+
+### Additional Info
+
+
+#### When an Id Is Written
+
+The rule writes an id only when the UID key is missing, has no value, or (with Replace invalid values on) holds something that is not a UUID. A valid UUID of any version is never changed, so changing the Format setting does not change the ids a vault already has.
+
+The rule leaves the note alone when the frontmatter does not parse, and when an invalid value is a block scalar, an anchor, an alias or a tagged value, because replacing one of those could break the frontmatter.
+
+#### Copied Notes
+
+The Linter looks at one file at a time, so it cannot tell when two notes have the same id. A note that is copied with its frontmatter keeps the id of the note it was copied from. Remove the id from the copy and the rule will give it a new one.
+
+#### UUIDv7 Timestamps
+
+A UUIDv7 starts with a timestamp, so anyone who can see the id can read the time in it. The rule uses the file's created time, or the current time when that is not known.
+
+
+### Examples
+
+<details><summary>Adds a UUIDv4 to a note that has no id. Note: the id in this example is fixed; the rule makes a random one.</summary>
+
+Before:
+
+`````` markdown
+---
+title: My New Note
+---
+# My New Note
+``````
+
+After:
+
+`````` markdown
+---
+title: My New Note
+uid: 550e8400-e29b-41d4-a716-446655440000
+---
+# My New Note
+``````
+</details>
+<details><summary>Adds frontmatter with an id to a note that has no frontmatter. Note: the id in this example is fixed; the rule makes a random one.</summary>
+
+Before:
+
+`````` markdown
+# My New Note
+``````
+
+After:
+
+`````` markdown
+---
+uid: 550e8400-e29b-41d4-a716-446655440000
+---
+# My New Note
+``````
+</details>
+<details><summary>When `format = 'UUIDv7'`, the id starts with the time the file was created. Note: the file in this example was created at 2024-05-20T09:30:00Z, and the random part of the id is all zeros.</summary>
+
+Before:
+
+`````` markdown
+---
+title: My New Note
+---
+# My New Note
+``````
+
+After:
+
+`````` markdown
+---
+title: My New Note
+uid: 018f9556-1dc0-7000-8000-000000000000
+---
+# My New Note
+``````
+</details>
+<details><summary>An id that is already there is never changed, whatever its UUID version</summary>
+
+Before:
+
+`````` markdown
+---
+uid: 018f9556-1dc0-7a2b-9c3d-4e5f60718293
+---
+# My New Note
+``````
+
+After:
+
+`````` markdown
+---
+uid: 018f9556-1dc0-7a2b-9c3d-4e5f60718293
+---
+# My New Note
+``````
+</details>
+<details><summary>When `replace invalid values = true`, a value that is not a UUID is replaced. Note: the id in this example is fixed; the rule makes a random one.</summary>
+
+Before:
+
+`````` markdown
+---
+uid: <% tp.user.uuid() %>
+---
+# My New Note
+``````
+
+After:
+
+`````` markdown
+---
+uid: 550e8400-e29b-41d4-a716-446655440000
+---
+# My New Note
+``````
+</details>
