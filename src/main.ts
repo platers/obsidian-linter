@@ -13,7 +13,7 @@ import { SettingTab } from './ui/settings';
 import { escapeRegExp, urlRegex, wordSplitterRegex } from './utils/regex';
 import { getTextInLanguage, LanguageStringKey, setLanguage } from './lang/helpers';
 import { RuleAliasSuggest } from './cm6/rule-alias-suggester';
-import { AfterFileChangeLintTimes, DEFAULT_SETTINGS, LinterSettings, moveDefaultArrayStyleToCommonStyles } from './settings-data';
+import { AfterFileChangeLintTimes, clampBackgroundWorkerCount, DEFAULT_SETTINGS, LinterSettings, moveDefaultArrayStyleToCommonStyles } from './settings-data';
 import AsyncLock from 'async-lock';
 import { warn } from 'loglevel';
 import { CustomAutoCorrectContent } from './settings-data';
@@ -106,7 +106,8 @@ export default class LinterPlugin extends Plugin {
 
     await this.loadSettings();
 
-    this.lintFileManager = new FileLintManager(1, this.momentLocale, this.settings, this.app.vault);
+    this.settings.backgroundWorkerCount = clampBackgroundWorkerCount(this.settings.backgroundWorkerCount);
+    this.lintFileManager = new FileLintManager(this.settings.backgroundWorkerCount, this.momentLocale, this.settings, this.app.vault);
 
     this.addCommands();
     this.registerView(diffPreviewViewType, (leaf) => new DiffPreviewView(leaf));
@@ -319,7 +320,7 @@ export default class LinterPlugin extends Plugin {
       id: 'restart-background-workers',
       name: getTextInLanguage('commands.restart-background-workers.name'),
       callback: () => {
-        this.lintFileManager.restartWorkers();
+        this.applyBackgroundWorkerCount();
       }
     });
 
@@ -863,6 +864,21 @@ export default class LinterPlugin extends Plugin {
     }
 
     return leaf;
+  }
+
+  /**
+   * Makes the background worker pool match the saved count.
+   * A saved value outside 1 to 3 is brought back into that range first.
+   */
+  applyBackgroundWorkerCount() {
+    const count = clampBackgroundWorkerCount(this.settings.backgroundWorkerCount);
+    this.settings.backgroundWorkerCount = count;
+    if (this.lintFileManager.numWorkers === count) {
+      return;
+    }
+
+    this.lintFileManager.numWorkers = count;
+    this.lintFileManager.restartWorkers();
   }
 
   // based on https://github.com/liamcain/obsidian-calendar-ui/blob/03ceecbf6d88ef260dadf223ee5e483d98d24ffc/src/localization.ts#L85-L109

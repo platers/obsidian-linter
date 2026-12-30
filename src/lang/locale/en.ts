@@ -268,6 +268,10 @@ export default {
         'name': 'Override locale',
         'description': 'Set this if you want to use a locale different from the default',
       },
+      'background-worker-count': {
+        'name': 'Background worker count',
+        'description': 'How many background workers lint files at the same time. The default is 1 and the most is 3. Changing it restarts the workers.',
+      },
       'same-as-system-locale': 'Same as system ({SYS_LOCALE})',
       'yaml-aliases-section-style': {
         'name': 'YAML aliases section style',
