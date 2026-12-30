@@ -5,7 +5,7 @@ import importGlobPlugin from 'esbuild-plugin-import-glob';
 import { replace } from 'esbuild-plugin-replace';
 import { copyFileSync } from 'node:fs';
 import { join } from 'node:path';
-import inlineWorkerPlugin from 'esbuild-plugin-inline-worker';
+import inlineWorkerPlugin from './scripts/js/inline-worker-plugin.mjs';
 
 const banner =
   `/*
@@ -88,12 +88,9 @@ const createEsbuildArgs = function (banner, entryPoint, outfile, extraPlugins) {
     plugins: [
       importGlobPlugin.default(),
       inlineWorkerPlugin({
-        banner:
-        {
+        banner: {
           js: dummyMocksForDocsAndWorker,
         },
-        format: 'cjs',
-        bundle: true,
         external: [
           'obsidian',
           ...builtins],
