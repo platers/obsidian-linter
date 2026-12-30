@@ -14,6 +14,7 @@ export const codeBlockRegex = new RegExp(`${backtickBlockRegexTemplate}|${tildeB
 export const wikiLinkRegex = /(!?)\[{2}([^\][\n|]+)(\|([^\][\n|]+))?(\|([^\][\n|]+))?\]{2}/g;
 // based on https://davidwells.io/snippets/regex-match-markdown-links
 export const genericLinkRegex = /(!?)\[([^[]*)\](\(.*\))/g;
+const headerLinkRegex = new RegExp(`${wikiLinkRegex.source}|${genericLinkRegex.source}`, 'g');
 // based on https://help.obsidian.md/Editing+and+formatting/Tags#Tag+format
 // the lookahead enforces "tags must contain at least one non-numerical character", so `#1984` is not a tag while `#y1984` is
 export const tagWithLeadingWhitespaceRegex = /(\s|^)(#(?=\d*[\p{L}\-_/\p{Emoji_Presentation}])[\p{L}\-_\d/\p{Emoji_Presentation}]+)/gu;
@@ -58,7 +59,7 @@ export const calloutTypeRegex = /^ ?\[![^\s]*\]/m;
 export const calloutRegex = /^(>\s*)+\[![^\s]*\]/m;
 export const codeBlockBlockquoteRegex = /^\n?(>\s*)+((```)|(~~~))/m;
 
-export const unicodeLetterRegex = RegExp(/\p{L}/, 'u');
+export const unicodeLetterRegex = /\p{L}/u;
 // make sure to account for lines that are purely whitespace as well https://stackoverflow.com/a/3873354/8353749
 // make sure that the match ends in a newline
 export const multipleBlankLinesRegex = /(\n([\t\v\f\r \u00a0\u2000-\u200b\u2028-\u2029\u3000]+)?){2,}\n/g;
@@ -90,7 +91,7 @@ export function removeSpacesInWikiLinkText(text: string): string {
       if (link.includes('|')) {
         const startLinkTextPosition = link.indexOf('|');
         const newLink = link.substring(0, startLinkTextPosition + 1) + link.substring(startLinkTextPosition + 1, link.length - 2).trim() + ']]';
-        text = text.replace(link, newLink);
+        text = text.replace(link, () => newLink);
       }
     }
   }
@@ -119,7 +120,7 @@ export function ensureEmptyLinesAroundTables(text: string): string {
 /**
  * Gets the first header one's text from the string provided making sure to convert any links to their display text.
  * @param {string} text - The text to have get the first header one's text from.
- * @param {ProtectedRanges} protectedRanges The regions whose headings must not be used.
+ * @param {ProtectedRanges} protectedRanges The regions whose headings must not be used. Any of them inside the heading's text is kept verbatim.
  * @return {string} The text for the first header one if present or an empty string.
  */
 export function getFirstHeaderOneText(text: string, protectedRanges: ProtectedRanges): string {
@@ -128,17 +129,52 @@ export function getFirstHeaderOneText(text: string, protectedRanges: ProtectedRa
     return !protectedRanges.isProtected(match.index, match.index + match[0].length - match[1].length);
   });
   if (result && result[1]) {
-    let headerText = result[1];
-    headerText = headerText.replaceAll(wikiLinkRegex, (_, _2, $2: string, $3: string) => {
-      if ($3 != null) {
-        return $3.replace('|', '');
+    const headerStart = result.index + result[0].length - result[1].length;
+    // Unescapes the source between two offsets, leaving what the caller protects (inline code, for example) as written.
+    const unescapeUnprotected = (startIndex: number, endIndex: number): string => {
+      let unescaped = '';
+      for (const range of protectedRanges.overlappingRanges(startIndex, endIndex)) {
+        const rangeStart = Math.max(range.startIndex, startIndex);
+        const rangeEnd = Math.min(range.endIndex, endIndex);
+        unescaped += unescapeMarkdownSpecialCharacters(text.substring(startIndex, rangeStart)) + text.substring(rangeStart, rangeEnd);
+        startIndex = rangeEnd;
       }
 
-      return $2;
-    });
+      return unescaped + unescapeMarkdownSpecialCharacters(text.substring(startIndex, endIndex));
+    };
 
-    headerText = headerText.replaceAll(genericLinkRegex, '$2');
-    return unescapeMarkdownSpecialCharacters(headerText);
+    let headerText = '';
+    let copiedUpTo = headerStart;
+    const linkRegex = new RegExp(headerLinkRegex);
+    let match: RegExpExecArray | null;
+    while ((match = linkRegex.exec(result[1])) !== null) {
+      const linkStart = headerStart + match.index;
+      // a link that starts in a protected range, such as inline code, is literal text, and a real link may start inside its match
+      if (protectedRanges.isProtected(linkStart, linkStart + 1)) {
+        linkRegex.lastIndex = match.index + 1;
+        continue;
+      }
+
+      const [, wikiEmbed, wikiTarget, wikiAlias, , , , markdownEmbed, markdownLabel] = match;
+      let displayStart: number;
+      let displayText: string;
+      if (wikiTarget != null) {
+        displayStart = linkStart + wikiEmbed.length + 2;
+        displayText = wikiTarget;
+        if (wikiAlias != null) {
+          displayStart += wikiTarget.length + 1;
+          displayText = wikiAlias.substring(1);
+        }
+      } else {
+        displayStart = linkStart + markdownEmbed.length + 1;
+        displayText = markdownLabel;
+      }
+
+      headerText += unescapeUnprotected(copiedUpTo, linkStart) + unescapeUnprotected(displayStart, displayStart + displayText.length);
+      copiedUpTo = linkStart + match[0].length;
+    }
+
+    return headerText + unescapeUnprotected(copiedUpTo, headerStart + result[1].length);
   }
 
   return '';

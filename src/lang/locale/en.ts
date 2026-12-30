@@ -25,6 +25,16 @@ export default {
       'submit-button-text': 'Lint All',
       'submit-button-notice-text': 'Linting all files...',
     },
+    'migrate-old-frontmatter-keys': {
+      'name': 'Move old Linter frontmatter keys under linter in all files',
+      'start-message': 'This will move the top-level linter-yaml-title-alias and disabled rules keys under the linter key in every file that is not ignored, including files with all rules disabled. Nothing else in the files changes.',
+      'submit-button-text': 'Move Old Keys',
+      'submit-button-notice-text': 'Moving old Linter frontmatter keys...',
+      'error-message': 'Move Old Linter Frontmatter Keys Error in File',
+      'success-message': 'Moved the old Linter frontmatter keys in {NUM} file(s).',
+      'errors-message-singular': 'There was 1 error.',
+      'errors-message-plural': 'There were {ERROR_COUNT} errors.',
+    },
     'lint-all-files-in-folder': {
       'name': 'Lint all files in the current folder',
       'start-message': 'This will edit all of your files in {FOLDER_NAME} including files in its subfolders which may introduce errors.',
@@ -65,6 +75,7 @@ export default {
     'linter-run': 'Running linter',
     'file-change-yaml-lint-run': 'Running editor content change YAML linting',
     'file-change-yaml-lint-skipped': 'No file change detected, so YAML linting skipped',
+    'file-change-yaml-lint-skipped-empty': 'The file is empty, so YAML linting skipped',
     'file-change-yaml-lint-warning': 'No file info is present, but debounce ran. Something went wrong somewhere.',
     'paste-link-warning': 'aborted paste lint as the clipboard content is a link and doing so will avoid conflicts with other plugins that modify pasting.',
     'see-console': 'See console for more details.',
@@ -157,6 +168,7 @@ export default {
   'warning-text': 'Warning',
   'file-backup-text': 'Make sure you have backed up your files.',
   'custom-command-warning': 'Linting multiple files with custom commands enabled is a slow process that requires the ability to open panes in the side panel. It is noticeably slower than running without custom commands enabled. Please proceed with caution.',
+  'save-button-text': 'Save',
   'cancel-button-text': 'Cancel',
   'do-not-show-again': 'Do not show this confirmation again',
 
@@ -1015,7 +1027,7 @@ export default {
       },
       'alias-helper-key': {
         'name': 'Alias helper key',
-        'description': 'The key to use to help keep track of what the last file name or heading was that was stored in the frontmatter by this rule.',
+        'description': 'The key to use to help keep track of what the last file name or heading was that was stored in the frontmatter by this rule. The default <code>linter-yaml-title-alias</code> is stored as <code>yaml-title-alias</code> under the <code>linter</code> key, and a top-level <code>linter-yaml-title-alias</code> is moved there on the next lint.',
       },
       'remove-alias-if-empty': {
         'name': 'Remove alias if empty',

@@ -850,5 +850,84 @@ ruleTest({
         forceSingleLineArrayStyle: ['d'],
       },
     },
+    { // accounts for https://github.com/platers/obsidian-linter/issues/1704
+      testName: 'A comment line after a multi-line array is not pulled into the array',
+      before: dedent`
+        ---
+        tags:
+          - a
+          - b
+        # x
+        key:
+          - value
+          # y
+        ---
+      `,
+      after: dedent`
+        ---
+        tags: [a, b]
+        # x
+        key: [value]
+          # y
+        ---
+      `,
+      options: {
+        defaultArrayStyle: ArrayFormats.SingleLine,
+      },
+    },
+    { // accounts for https://github.com/platers/obsidian-linter/issues/1719
+      testName: 'An inline comment after a single-line array is not pulled into the array',
+      before: dedent`
+        ---
+        tags: [a, b] # x
+        key: [value]  # y
+        ---
+      `,
+      after: dedent`
+        ---
+        tags: [a, b] # x
+        key: [value]  # y
+        ---
+      `,
+      options: {
+        defaultArrayStyle: ArrayFormats.SingleLine,
+      },
+    },
+    { // accounts for https://github.com/platers/obsidian-linter/issues/1719
+      testName: 'An inline comment stays on the line of the key when a single-line array becomes a multi-line array',
+      before: dedent`
+        ---
+        tags: [a, b] # x
+        ---
+      `,
+      after: dedent`
+        ---
+        tags: # x
+          - a
+          - b
+        ---
+      `,
+      options: {
+        tagArrayStyle: ArrayFormats.MultiLine,
+      },
+    },
+    { // accounts for https://github.com/platers/obsidian-linter/issues/1719
+      testName: 'An inline comment after the key is kept when a multi-line array becomes a single-line array',
+      before: dedent`
+        ---
+        tags: # x
+          - a
+          - b
+        ---
+      `,
+      after: dedent`
+        ---
+        tags: [a, b] # x
+        ---
+      `,
+      options: {
+        tagArrayStyle: ArrayFormats.SingleLine,
+      },
+    },
   ],
 });

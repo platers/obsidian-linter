@@ -1,9 +1,9 @@
 import { visit } from 'unist-util-visit';
-import type { Position, Node, Point } from 'unist';
-import type { Parent, Root } from 'mdast';
+import type { Position, Point } from 'unist';
+import type { Heading, ListItem, Nodes, Parent, Root, Text } from 'mdast';
 import { ProtectedRanges } from './protected-ranges';
 import { makeSureContentHasEmptyLinesAddedBeforeAndAfter, replaceTextBetweenStartAndEndWithNewValue, replaceTextRanges, textReplacement, getStartOfLineIndex, getStartOfLineWhitespaceOrBlockquoteLevel } from './strings';
-import { genericLinkRegex, tableRow, tableSeparator, tableStartingPipe, customIgnoreAllStartIndicator, customIgnoreAllEndIndicator, footnoteDefinitionIndicatorAtStartOfLine, emptyLineMathBlockquoteRegex, startsWithBlockquote, startsWithListMarkerRegex, calloutTypeRegex, hanCharacterOrCommonChinesePunctuationRegex } from './regex';
+import { genericLinkRegex, tableRow, tableSeparator, tableStartingPipe, customIgnoreAllStartIndicator, customIgnoreAllEndIndicator, footnoteDefinitionIndicatorAtStartOfLine, emptyLineMathBlockquoteRegex, startsWithBlockquote, startsWithListMarkerRegex, calloutTypeRegex, hanCharacterOrCommonChinesePunctuationRegex, escapeRegExp } from './regex';
 import { gfmFootnote } from 'micromark-extension-gfm-footnote';
 import { frontmatter } from 'micromark-extension-frontmatter';
 import { frontmatterFromMarkdown } from 'mdast-util-frontmatter';
@@ -112,7 +112,6 @@ function parseText(text: string): ParsedText {
     return cached;
   }
 
-  // @ts-expect-error for some reason an overload is missing
   const ast = fromMarkdown(text, {
     extensions: [combineExtensions([gfmFootnote(), gfmAutolinkLiteral(), frontmatter(['yaml'])]), math()],
     mdastExtensions: [[
@@ -172,10 +171,10 @@ function getDefinitionUrlPositions(text: string): Position[] {
   if (positions === undefined) {
     // a type left out of the walk above, which is only worth doing for one nothing asks for
     positions = [];
-    visit(parsedText.ast, type as string, (node) => {
-      if (node.position && node.url && !(node.url as string).match(genericLinkRegex)) {
+    visit(parsedText.ast, 'definition', (node) => {
+      if (node.position && node.url && !node.url.match(genericLinkRegex)) {
         // build the new url index here
-        const url = node.url as string;
+        const url = node.url;
         const startIndex = text.substring(node.position.start.offset, node.position.end.offset).indexOf(url);
         // the line and column may not be exactly right if definitions can be multiline, but I am not really worried about that, since all that needs to be right for my purposes here are the offests
         const startPoint = {
@@ -228,7 +227,7 @@ function collectEveryTypesPositions(parsedText: ParsedText): void {
   let treeBytes = 2 * parsedText.text.length;
   let originalTreeBytesForNode: number;
   // Account for every node, including text, without collecting additional position types.
-  visit(parsedText.ast, (node: Node & Partial<Record<(typeof nodeStringFields)[number], unknown>>, index: number, parent: Node & Partial<Record<(typeof nodeStringFields)[number], unknown>>) => {
+  visit(parsedText.ast, (node: Nodes & Partial<Record<(typeof nodeStringFields)[number], unknown>>, index: number, parent: Parent) => {
     originalTreeBytesForNode = treeBytes;
     treeBytes += 384;
     for (const field of nodeStringFields) {
@@ -267,13 +266,13 @@ function collectEveryTypesPositions(parsedText: ParsedText): void {
   }
 }
 
-function getNodeText(node: Node): string | undefined {
+function getNodeText(node: Nodes): string | undefined {
   if (node.type === 'text') {
-    return node.value as string;
+    return node.value;
   }
 
   if (node.type === 'link') {
-    return (node.children as Node[])
+    return node.children
       .map(getNodeText)
       .filter((value): value is string => value !== undefined)
       .join('');
@@ -282,7 +281,7 @@ function getNodeText(node: Node): string | undefined {
   return undefined;
 }
 
-function reconstructNodePosition(node: Node, parent: Parent | undefined, index: number | undefined, text: string): Position | undefined {
+function reconstructNodePosition(node: Nodes, parent: Parent | undefined, index: number | undefined, text: string): Position | undefined {
   if (!parent?.position || index === undefined) {
     return undefined;
   }
@@ -360,9 +359,8 @@ function offsetToPoint(text: string, offset: number): Point {
 export function getListItemTextPositions(text: string, includeEmptyNodes: boolean = false): PositionPlusEmptyIndicator[] {
   const ast = parseTextToAST(text);
   const positions: PositionPlusEmptyIndicator[] = [];
-  visit(ast, MDAstTypes.ListItem as string, (node) => {
-    // @ts-ignore the fact that not all nodes have a children property since I am skipping any that do not
-    if (!node.children || (node.children as Node[]).length === 0) {
+  visit(ast, MDAstTypes.ListItem as ListItem['type'], (node) => {
+    if (node.children.length === 0) {
       if (includeEmptyNodes) {
         positions.push({
           position: node.position,
@@ -373,8 +371,7 @@ export function getListItemTextPositions(text: string, includeEmptyNodes: boolea
       return;
     }
 
-    // @ts-ignore the fact that not all nodes have a children property since I have already exited the function if that is the case
-    for (const childNode of (node.children as Node[])) {
+    for (const childNode of node.children) {
       if (childNode.type === (MDAstTypes.Paragraph as string)) {
         positions.push({
           position: childNode.position,
@@ -392,18 +389,16 @@ export function getListItemTextPositions(text: string, includeEmptyNodes: boolea
 export function getHeaderTextPositions(text: string): PositionPlusText[] {
   const ast = parseTextToAST(text);
   const positions: PositionPlusText[] = [];
-  visit(ast, MDAstTypes.Heading as string, (node) => {
-    // @ts-ignore the fact that not all nodes have a children property since I am skipping any that do not
-    if (!node.children || (node.children as Node[]).length === 0) {
+  visit(ast, MDAstTypes.Heading as Heading['type'], (node) => {
+    if (node.children.length === 0) {
       return;
     }
 
-    // @ts-ignore the fact that not all nodes have a children property since I have already exited the function if that is the case
-    for (const childNode of (node.children as Node[])) {
-      if (childNode.type === (MDAstTypes.Text as string)) {
+    for (const childNode of node.children) {
+      if (childNode.type === (MDAstTypes.Text as Text['type'])) {
         positions.push({
           position: childNode.position,
-          text: childNode.value as string,
+          text: childNode.value,
         });
       }
     }
@@ -415,6 +410,25 @@ export function getHeaderTextPositions(text: string): PositionPlusText[] {
 }
 
 // mdast helper methods
+
+/**
+ * Gets the last index of the footnote key in the text at or before the provided index ignoring case since footnote keys are case-insensitive.
+ * @param {string} text The text to search
+ * @param {string} footnoteKey The footnote key to search for (e.g. `[^key]`)
+ * @param {number} fromIndex The last index the footnote key is allowed to start at
+ * @return {number} The index of the footnote key or -1 if it was not found
+ */
+function lastIndexOfFootnoteKey(text: string, footnoteKey: string, fromIndex: number): number {
+  const footnoteKeyRegex = new RegExp(escapeRegExp(footnoteKey), 'gi');
+  let lastIndex = -1;
+  let match: RegExpExecArray | null;
+  while ((match = footnoteKeyRegex.exec(text)) !== null && match.index <= fromIndex) {
+    lastIndex = match.index;
+    footnoteKeyRegex.lastIndex = match.index + 1;
+  }
+
+  return lastIndex;
+}
 
 /**
  * Moves footnote declarations to the end of the document.
@@ -441,12 +455,13 @@ export function moveFootnotesToEnd(text: string, includeBlankLinesBetweenFootnot
 
   const getAllReferencePositionsForFootnote = function (text: string, footnote: string, startOfFootnoteReferenceSearch: number): void {
     const footnoteReference = footnote.match(/\[\^.*?\]/)[0];
+    const normalizedFootnoteReference = footnoteReference.toLowerCase();
 
-    if (footnoteKeyToFootnoteKeyInfo.has(footnoteReference)) {
-      const keyInfo = footnoteKeyToFootnoteKeyInfo.get(footnoteReference);
+    if (footnoteKeyToFootnoteKeyInfo.has(normalizedFootnoteReference)) {
+      const keyInfo = footnoteKeyToFootnoteKeyInfo.get(normalizedFootnoteReference);
       keyInfo.footnotesReferencingKey.push(footnote);
 
-      footnoteKeyToFootnoteKeyInfo.set(footnoteReference, keyInfo);
+      footnoteKeyToFootnoteKeyInfo.set(normalizedFootnoteReference, keyInfo);
 
       return;
     }
@@ -457,7 +472,7 @@ export function moveFootnotesToEnd(text: string, includeBlankLinesBetweenFootnot
       if (startOfFootnoteReferenceSearch < 0) {
         break;
       }
-      footnoteReferenceLocation = text.lastIndexOf(footnoteReference, startOfFootnoteReferenceSearch);
+      footnoteReferenceLocation = lastIndexOfFootnoteKey(text, footnoteReference, startOfFootnoteReferenceSearch);
       if (footnoteReferenceLocation === -1) {
         continue;
       }
@@ -475,7 +490,7 @@ export function moveFootnotesToEnd(text: string, includeBlankLinesBetweenFootnot
       footnotesReferencingKey: [footnote],
     };
 
-    footnoteKeyToFootnoteKeyInfo.set(footnoteReference, keyInfo);
+    footnoteKeyToFootnoteKeyInfo.set(normalizedFootnoteReference, keyInfo);
   };
 
   // Finish discovery before removing anything: protected ranges describe the original document.
@@ -561,7 +576,7 @@ export function reIndexFootnotes(text: string, protectedRanges: ProtectedRanges)
     const footnoteReference = footnote.match(/\[\^.*?\]/)[0];
     footnoteToFootnoteKey.set(footnote, footnoteReference);
 
-    const footnoteKeyAlreadyUsed = footnoteKeys.has(footnoteReference);
+    const footnoteKeyAlreadyUsed = footnoteKeys.has(footnoteReference.toLowerCase());
     if (footnoteKeyAlreadyUsed && footnotes.includes(footnote)) {
       return;
     } else if (footnoteKeyAlreadyUsed) {
@@ -570,7 +585,7 @@ export function reIndexFootnotes(text: string, protectedRanges: ProtectedRanges)
 
     let footnoteReferenceLocation: number;
     do {
-      footnoteReferenceLocation = text.lastIndexOf(footnoteReference, startOfFootnoteReferenceSearch);
+      footnoteReferenceLocation = lastIndexOfFootnoteKey(text, footnoteReference, startOfFootnoteReferenceSearch);
       if (footnoteReferenceLocation === -1) {
         continue;
       }
@@ -583,7 +598,7 @@ export function reIndexFootnotes(text: string, protectedRanges: ProtectedRanges)
       startOfFootnoteReferenceSearch = footnoteReferenceLocation - 1;
     } while (footnoteReferenceLocation > 0);
 
-    footnoteKeys.add(footnoteReference);
+    footnoteKeys.add(footnoteReference.toLowerCase());
   };
 
   for (const position of positions) {
@@ -603,7 +618,7 @@ export function reIndexFootnotes(text: string, protectedRanges: ProtectedRanges)
     footnotesAdded.add(footnote);
     const footnoteKey = footnoteToFootnoteKey.get(footnote);
     const newFootnoteKey = `[^${footnoteIndex++}]`;
-    oldKeyToNewKey.set(footnoteKey, newFootnoteKey);
+    oldKeyToNewKey.set(footnoteKey.toLowerCase(), newFootnoteKey);
   }
 
   footnoteReferenceLocationInfo.sort((pos1: keyInfo, pos2: keyInfo) => {
@@ -614,7 +629,7 @@ export function reIndexFootnotes(text: string, protectedRanges: ProtectedRanges)
   const replacements: textReplacement[] = [];
   const deletions: textReplacement[] = [];
   for (const footnoteReference of footnoteReferenceLocationInfo) {
-    const newFootnoteKey = oldKeyToNewKey.get(footnoteReference.key);
+    const newFootnoteKey = oldKeyToNewKey.get(footnoteReference.key.toLowerCase());
 
     replacements.push({ startIndex: footnoteReference.position, endIndex: footnoteReference.position + footnoteReference.key.length, value: newFootnoteKey });
   }
@@ -633,7 +648,7 @@ export function reIndexFootnotes(text: string, protectedRanges: ProtectedRanges)
 
     footnotesAdded.add(footnote);
     const footnoteKey = footnoteToFootnoteKey.get(footnote);
-    const newFootnoteKey = oldKeyToNewKey.get(footnoteKey);
+    const newFootnoteKey = oldKeyToNewKey.get(footnoteKey.toLowerCase());
     // A differently worded definition with the same key may already be in the reference edits.
     if (!replacements.some((replacement) => replacement.startIndex === position.start.offset)) {
       replacements.push({ startIndex: position.start.offset, endIndex: position.start.offset + footnoteKey.length, value: newFootnoteKey });

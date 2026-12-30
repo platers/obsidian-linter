@@ -5,7 +5,7 @@ import importGlobPlugin from 'esbuild-plugin-import-glob';
 import { replace } from 'esbuild-plugin-replace';
 import { copyFileSync } from 'node:fs';
 import { join } from 'node:path';
-import inlineWorkerPlugin from 'esbuild-plugin-inline-worker';
+import inlineWorkerPlugin from './scripts/js/inline-worker-plugin.mjs';
 
 const banner =
   `/*
@@ -58,8 +58,8 @@ const mockedPlugins = [replace({
     'import { AbstractInputSuggest, App, Command } from \'obsidian\';': '',
     // remove the use of obsidian inside error helpers
     'import { Notice, TFile } from "obsidian";': '',
-    // remove use of moment and obsidian command
-    'import { Command, MarkdownView, moment } from \'obsidian\';': '',
+    // use standalone moment instead of Obsidian's moment export
+    'import { MarkdownView, moment } from \'obsidian\';': 'import moment from \'moment\';',
   },
   delimiters: ['', ''],
 })];
@@ -88,12 +88,9 @@ const createEsbuildArgs = function (banner, entryPoint, outfile, extraPlugins) {
     plugins: [
       importGlobPlugin.default(),
       inlineWorkerPlugin({
-        banner:
-        {
+        banner: {
           js: dummyMocksForDocsAndWorker,
         },
-        format: 'cjs',
-        bundle: true,
         external: [
           'obsidian',
           ...builtins],
@@ -114,7 +111,10 @@ const createEsbuildArgs = function (banner, entryPoint, outfile, extraPlugins) {
     format: 'cjs',
     target: 'es2020',
     sourcemap: prod ? false : 'inline',
-    minify: prod,
+    // Not `minify`: it also shortens identifiers, and Microsoft Defender takes several times longer to scan
+    // a main.js with shortened identifiers, which slows Obsidian's first start after a reboot on Windows.
+    minifyWhitespace: prod,
+    minifySyntax: prod,
     treeShaking: true,
     outfile: outfile,
   };

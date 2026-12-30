@@ -51,7 +51,7 @@ export default class FormatYamlArray extends RuleBuilder<FormatYamlArrayOptions>
   }
   apply(text: string, options: FormatYamlArrayOptions): string {
     return formatYAML(text, (text: string) => {
-      const yaml = loadYAML(text.replace('---\n', '').replace('\n---', '')) as { [k: string]: unknown };
+      const yaml = loadYAML(text.replace('---\n', '').replace('\n---', ''));
       if (!yaml) {
         return text;
       }

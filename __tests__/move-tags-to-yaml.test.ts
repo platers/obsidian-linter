@@ -401,6 +401,55 @@ ruleTest({
         ${''}
       `,
       options: { howToHandleExistingTags: 'Remove whole tag' },
-    }
+    },
+    {
+      testName: 'Three dashes inside a YAML value are kept when a tag is moved to the YAML frontmatter',
+      before: dedent`
+        ---
+        title: A --- B
+        ---
+        #tag
+      `,
+      after: dedent`
+        ---
+        title: A --- B
+        tags: [tag]
+        ---
+        #tag
+      `,
+    },
+    { // accounts for https://github.com/platers/obsidian-linter/issues/1704
+      testName: 'A comment line after a multi-line tags array stays a comment',
+      before: dedent`
+        ---
+        tags:
+          - a
+        # x
+        ---
+        body #tag
+      `,
+      after: dedent`
+        ---
+        tags: [a, tag]
+        # x
+        ---
+        body #tag
+      `,
+    },
+    { // accounts for https://github.com/platers/obsidian-linter/issues/1719
+      testName: 'An inline comment on a tags key without a value is not turned into tags',
+      before: dedent`
+        ---
+        tags: # x
+        ---
+        body #tag
+      `,
+      after: dedent`
+        ---
+        tags: [tag] # x
+        ---
+        body #tag
+      `,
+    },
   ],
 });

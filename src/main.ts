@@ -1,5 +1,5 @@
-import { App, Editor, EventRef, MarkdownView, Menu, Notice, Plugin, TAbstractFile, TFile, TFolder, WorkspaceLeaf, addIcon, htmlToMarkdown, EditorSelection, EditorChange, normalizePath, MarkdownFileInfo, debounce, Debouncer, getLanguage, TExternalFile } from 'obsidian';
-import { Options, RuleType, ruleTypeToRules, rules, sortRules } from './rules';
+import { App, Editor, EventRef, MarkdownView, Menu, Notice, Plugin, TAbstractFile, TFile, TFolder, WorkspaceLeaf, View, addIcon, htmlToMarkdown, EditorSelection, EditorChange, normalizePath, MarkdownFileInfo, debounce, Debouncer, getLanguage, TExternalFile } from 'obsidian';
+import { RuleType, ruleTypeToRules, rules, sortRules } from './rules';
 import DiffMatchPatch from 'diff-match-patch';
 import dedent from 'ts-dedent';
 import { parseCustomReplacements, stripCr } from './utils/strings';
@@ -27,7 +27,7 @@ import { RunLinterRulesOptions } from './typings/worker';
 import { runCustomCommands, runPasteLint, createRunLinterRulesOptions } from './rules-runner/rules-runner';
 import { runYAMLTimestampByItself } from './rules-runner/yaml-timestamp-by-itself';
 import { handleLintError } from './utils/error';
-import { ArrayFormats } from './utils/yaml';
+import { ArrayFormats, moveOldLinterKeysIntoLinterNamespace } from './utils/yaml';
 
 // https://github.com/liamcain/obsidian-calendar-ui/blob/03ceecbf6d88ef260dadf223ee5e483d98d24ffc/src/localization.ts#L20-L43
 const langToMomentLocale = {
@@ -90,7 +90,6 @@ export default class LinterPlugin extends Plugin {
     await this.saveData(settings);
   }, 5000);
   private lintFileManager: FileLintManager = undefined;
-  private activeLeafChangesToIgnore: string[] = [];
 
   async onload() {
     sortRules();
@@ -132,7 +131,7 @@ export default class LinterPlugin extends Plugin {
     this.addSettingTab(this.settingsTab);
   }
 
-  async onunload(): void {
+  onunload(): void {
     logInfo(getTextInLanguage('logs.plugin-unload'));
     this.isEnabled = false;
 
@@ -239,6 +238,20 @@ export default class LinterPlugin extends Plugin {
         }, this.settings.lintCommands && this.settings.lintCommands.length > 0, async () => {
           this.settings.suppressLintAllFilesConfirmationModal = true;
           await this.saveSettings();
+        }).open();
+      },
+    });
+
+    this.addCommand({
+      id: 'migrate-old-frontmatter-keys',
+      name: getTextInLanguage('commands.migrate-old-frontmatter-keys.name'),
+      icon: iconInfo.vault.id,
+      callback: () => {
+        const startMessage = getTextInLanguage('commands.migrate-old-frontmatter-keys.start-message');
+        const submitBtnText = getTextInLanguage('commands.migrate-old-frontmatter-keys.submit-button-text');
+        const submitBtnNoticeText = getTextInLanguage('commands.migrate-old-frontmatter-keys.submit-button-notice-text');
+        new LintConfirmationModal(this.app, startMessage, submitBtnText, submitBtnNoticeText, () => {
+          return this.migrateOldFrontmatterKeysInAllFiles();
         }).open();
       },
     });
@@ -362,7 +375,7 @@ export default class LinterPlugin extends Plugin {
     this.eventRefs.push(eventRef);
 
     this.lastActiveFile = this.app.workspace.getActiveFile();
-    eventRef = this.app.workspace.on('active-leaf-change', () => this.onActiveLeafChange());
+    eventRef = this.app.workspace.on('active-leaf-change', (leaf) => this.onActiveLeafChange(leaf));
     this.registerEvent(eventRef);
     this.eventRefs.push(eventRef);
 
@@ -508,7 +521,7 @@ export default class LinterPlugin extends Plugin {
               if (activeFile === file && editor && editor.cm) {
                 void this.runLinterEditor(editor);
               } else {
-                void this.runLinterFile(file);
+                void this.runLinterFile(file, getTextInLanguage('commands.lint-file.error-message') + ' \'{FILE_PATH}\'', false);
               }
             });
         });
@@ -538,14 +551,14 @@ export default class LinterPlugin extends Plugin {
     }
   }
 
-  async onActiveLeafChange() {
+  async onActiveLeafChange(leaf: WorkspaceLeaf | null) {
     if (!this.isEnabled) {
       return;
     }
 
-    const index = this.activeLeafChangesToIgnore.indexOf(this.lastActiveFile?.path ?? '');
-    if (index > -1) {
-      this.activeLeafChangesToIgnore.splice(index, 1);
+    // sidebar leaves (properties, outline, the temporary custom command tab, etc.) are not a focused file change
+    const root = leaf?.getRoot();
+    if (!leaf || root === this.app.workspace.leftSplit || root === this.app.workspace.rightSplit) {
       return;
     }
 
@@ -632,6 +645,39 @@ export default class LinterPlugin extends Plugin {
     });
   }
 
+  async migrateOldFrontmatterKeysInAllFiles() {
+    const files = this.app.vault.getMarkdownFiles().filter((file) => !this.shouldIgnoreFile(file));
+    const errorTemplateString = getTextInLanguage('commands.migrate-old-frontmatter-keys.error-message') + ' \'{FILE_PATH}\'';
+    let migratedFiles = 0;
+    let errors = 0;
+    for (const file of files) {
+      try {
+        // only the old keys change, so this does not go through the rules and runs on files with all rules disabled too
+        await this.app.vault.process(file, (data: string) => {
+          const text = stripCr(data);
+          const newText = moveOldLinterKeysIntoLinterNamespace(text);
+          if (newText === text) {
+            return data;
+          }
+
+          migratedFiles++;
+          return newText;
+        });
+      } catch (error) {
+        errors++;
+        handleLintError(file, error instanceof Error ? error : new Error(String(error)), userClickTimeout, errorTemplateString, true);
+      }
+    }
+
+    const successMessage = getTextInLanguage('commands.migrate-old-frontmatter-keys.success-message').replace('{NUM}', migratedFiles.toString());
+    if (errors === 0) {
+      new Notice(successMessage, userClickTimeout);
+    } else {
+      const errorMessage = errors === 1 ? getTextInLanguage('commands.migrate-old-frontmatter-keys.errors-message-singular') : getTextInLanguage('commands.migrate-old-frontmatter-keys.errors-message-plural').replace('{ERROR_COUNT}', errors.toString());
+      new Notice(successMessage + ' ' + errorMessage, userClickTimeout);
+    }
+  }
+
   async runLinterAllFiles(app: App) {
     const files = app.vault.getMarkdownFiles().filter((file) => !this.shouldIgnoreFile(file));
     const errorTemplateString = getTextInLanguage('commands.lint-all-files.error-message') + ' \'{FILE_PATH}\'';
@@ -644,7 +690,7 @@ export default class LinterPlugin extends Plugin {
 
       const file = this.getFileFromPath(runOptions.fileInfo.path);
       await this.handleLintResultForFileInBackground(runOptions, file, false);
-    }, (completed: number, errors: number) => {
+    }, async (completed: number, errors: number) => {
       if (errors === 0) {
         new Notice(getTextInLanguage('commands.lint-all-files.success-message'), userClickTimeout);
       } else {
@@ -668,7 +714,7 @@ export default class LinterPlugin extends Plugin {
 
       const file = this.getFileFromPath(runOptions.fileInfo.path);
       await this.handleLintResultForFileInBackground(runOptions, file, false);
-    }, (completed: number, errors: number) => {
+    }, async (completed: number, errors: number) => {
       const lintedFiles = completed + errors;
       if (errors === 0) {
         new Notice(getTextInLanguage('commands.lint-all-files-in-folder.success-message').replace('{NUM}', lintedFiles.toString()).replace('{FOLDER_NAME}', folder.name), userClickTimeout);
@@ -750,7 +796,8 @@ export default class LinterPlugin extends Plugin {
 
     const file = this.app.workspace.getActiveFile();
     try {
-      this.lintFileManager.lintFile(file, async (runOptions: RunLinterRulesOptions) => {
+      const errorTemplateString = getTextInLanguage('commands.lint-file.error-message') + ' \'{FILE_PATH}\'';
+      this.lintFileManager.lintFile({ file: file, errorNoticeTimeout: userClickTimeout, useLogTemplateInNotice: false, errorTemplateString: errorTemplateString }, async (runOptions: RunLinterRulesOptions) => {
         void this.openDiffPreview(getTextInLanguage('notice-text.lint-preview-title'), runOptions.oldText, runOptions.newText, editor, file);
 
         setCollectLogs(false);
@@ -963,57 +1010,69 @@ export default class LinterPlugin extends Plugin {
         const activeFileChangeInfo = this.activeFileChangeDebouncer.get(file.path);
         activeFileChangeInfo.isRunning = true;
 
-        const editorValue = stripCr(editor.getValue());
-        const cachedValue = stripCr(await this.app.vault.cachedRead(file));
-        const editorIsWholeFile = editorValue === cachedValue;
+        try {
+          const editorValue = stripCr(editor.getValue());
+          const cachedValue = stripCr(await this.app.vault.cachedRead(file));
+          const editorIsWholeFile = editorValue === cachedValue;
 
-        let oldText = '';
-        if (editorIsWholeFile) {
-          oldText = editorValue;
-
-          let newText: string;
-          if (oldText != activeFileChangeInfo.originalText) {
-            logInfo(getTextInLanguage('logs.file-change-yaml-lint-run'));
-            try {
-              newText = runYAMLTimestampByItself(createRunLinterRulesOptions(oldText, file, this.momentLocale, this.settings, null));
-            } catch (error) {
-              handleLintError(file, error instanceof Error ? error : new Error(String(error)), userClickTimeout, getTextInLanguage('commands.lint-file.error-message') + ' \'{FILE_PATH}\'', false);
-              return;
-            }
-
-            if (activeFileChangeInfo.markdownInfo instanceof MarkdownView) {
-              const markdownInfo = activeFileChangeInfo.markdownInfo;
-              const state = markdownInfo.getState();
-              if (state.mode === "source") {
-                this.updateEditor(oldText, newText, editor);
-              } else {
-                await this.app.vault.process(file, () => newText);
-              }
-            }
-          } else {
-            logInfo(getTextInLanguage('logs.file-change-yaml-lint-skipped'));
-          }
-        } else {
-          oldText = cachedValue;
-          if (oldText != activeFileChangeInfo.originalText) {
-            logInfo(getTextInLanguage('logs.file-change-yaml-lint-run'));
-
+          // lints the file as it is when the write happens, not an earlier read: the file may have been written
+          // since then, or be empty part way through a write from outside Obsidian, which must not get frontmatter added
+          const lintCurrentFileText = async () => {
             await this.app.vault.process(file, (data: string) => {
+              const currentText = stripCr(data);
+              if (currentText.trim() === '') {
+                logInfo(getTextInLanguage('logs.file-change-yaml-lint-skipped-empty'));
+                return data;
+              }
+
+              if (currentText === activeFileChangeInfo.originalText) {
+                logInfo(getTextInLanguage('logs.file-change-yaml-lint-skipped'));
+                return data;
+              }
+
               logInfo(getTextInLanguage('logs.file-change-yaml-lint-run'));
               try {
-                return runYAMLTimestampByItself(createRunLinterRulesOptions(oldText, file, this.momentLocale, this.settings, null));
+                return runYAMLTimestampByItself(createRunLinterRulesOptions(currentText, file, this.momentLocale, this.settings, null));
               } catch (error) {
                 handleLintError(file, error instanceof Error ? error : new Error(String(error)), userClickTimeout, getTextInLanguage('commands.lint-file.error-message') + ' \'{FILE_PATH}\'', false);
                 return data;
               }
             });
+          };
+
+          if (editorIsWholeFile && editorValue.trim() === '') {
+            logInfo(getTextInLanguage('logs.file-change-yaml-lint-skipped-empty'));
+          } else if (editorIsWholeFile) {
+            const oldText = editorValue;
+            if (oldText != activeFileChangeInfo.originalText) {
+              const markdownInfo = activeFileChangeInfo.markdownInfo;
+              if (markdownInfo instanceof MarkdownView && markdownInfo.getState().mode !== 'source') {
+                await lintCurrentFileText();
+              } else if (markdownInfo instanceof MarkdownView) {
+                logInfo(getTextInLanguage('logs.file-change-yaml-lint-run'));
+                let newText: string;
+                try {
+                  newText = runYAMLTimestampByItself(createRunLinterRulesOptions(oldText, file, this.momentLocale, this.settings, null));
+                } catch (error) {
+                  handleLintError(file, error instanceof Error ? error : new Error(String(error)), userClickTimeout, getTextInLanguage('commands.lint-file.error-message') + ' \'{FILE_PATH}\'', false);
+                  return;
+                }
+
+                this.updateEditor(oldText, newText, editor);
+              }
+            } else {
+              logInfo(getTextInLanguage('logs.file-change-yaml-lint-skipped'));
+            }
+          } else if (cachedValue != activeFileChangeInfo.originalText) {
+            await lintCurrentFileText();
           } else {
             logInfo(getTextInLanguage('logs.file-change-yaml-lint-skipped'));
           }
+        } finally {
+          // clear the entry on every path, or the timer never runs for this file again
+          this.activeFileChangeDebouncer.delete(file.path);
+          activeFileChangeInfo.isRunning = false;
         }
-
-        this.activeFileChangeDebouncer.delete(file.path);
-        activeFileChangeInfo.isRunning = false;
       },
       delay,
       true,
@@ -1192,30 +1251,25 @@ export default class LinterPlugin extends Plugin {
       return;
     }
 
-    const sidebarTab = this.app.workspace.getRightLeaf(true);
-    const activeEditor = this.getEditor();
+    await this.customCommandsLock.acquire('command', async () => {
+      // track the leaf rather than the editor so focus also returns to non-markdown views like bases and canvases
+      const previousLeaf = this.app.workspace.getActiveViewOfType(View)?.leaf;
+      const sidebarTab = this.app.workspace.getRightLeaf(true);
 
-    try {
-      await this.customCommandsLock.acquire('command', async () => {
-        if (this.lastActiveFile) {
-          this.activeLeafChangesToIgnore.push(this.lastActiveFile.path);
-        }
-
-        this.activeLeafChangesToIgnore.push(file.path);
-
+      try {
         await sidebarTab.openFile(file, { active: true });
         const markdownView = this.getMarkdownView();
         await runCustomCommands(this.settings.lintCommands, this.app.commands, markdownView);
         if (this.customCommandsCallback) {
           await this.customCommandsCallback(file);
         }
-      });
-    } finally {
-      sidebarTab.detach();
-      if (activeEditor) {
-        activeEditor.focus();
+      } finally {
+        sidebarTab.detach();
+        if (previousLeaf) {
+          this.app.workspace.setActiveLeaf(previousLeaf, { focus: true });
+        }
       }
-    }
+    });
   }
 
   private async handleLintResultForFileInBackground(runOptions: RunLinterRulesOptions, file: TFile, displayCharactersChanged: boolean) {
@@ -1294,8 +1348,8 @@ export default class LinterPlugin extends Plugin {
       if (ruleSettings != undefined) {
         const ruleDescription = getTextInLanguage('rules.' + rule.alias + '.description' as LanguageStringKey);
         // move description config value to new setting location
-        const newSettingValues: Options = {
-          enabled: ruleSettings[ruleDescription] as boolean | undefined ?? false,
+        const newSettingValues: Record<string, unknown> = {
+          enabled: ruleSettings[ruleDescription] ?? false,
         };
 
         // move option config values to new setting location
@@ -1306,7 +1360,7 @@ export default class LinterPlugin extends Plugin {
           }
 
           const configKeyName = getTextInLanguage('rules.' + rule.alias + '.' + option.configKey + '.name' as LanguageStringKey);
-          newSettingValues[option.configKey] = (ruleSettings[configKeyName] as unknown) ?? option.defaultValue;
+          newSettingValues[option.configKey] = ruleSettings[configKeyName] ?? option.defaultValue;
         }
 
         this.settings.ruleConfigs[rule.alias] = newSettingValues;

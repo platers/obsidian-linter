@@ -87,6 +87,69 @@ ruleTest({
         locale: 'en',
       },
     },
+    { // accounts for https://github.com/platers/obsidian-linter/issues/1672
+      testName: 'When the frontmatter date has no seconds and `dateCreatedSourceOfTruth = frontmatter`, the minutes are not lost when updating the value',
+      before: dedent`
+        ---
+        created: 2026-11-21T17:17
+        ---
+      `,
+      after: dedent`
+        ---
+        created: 2026-11-21T17:17:00
+        ---
+      `,
+      options: {
+        dateModified: false,
+        dateCreatedKey: 'created',
+        dateCreatedSourceOfTruth: 'frontmatter',
+        format: 'YYYY-MM-DDTHH:mm:ss',
+        locale: 'en',
+      },
+    },
+    {
+      testName: 'When `dateCreatedSourceOfTruth = file system`, a valid date created written with an offset other than the local one is not replaced',
+      before: dedent`
+        ---
+        created: 2021-07-21T10:49:00+05:45
+        ---
+      `,
+      after: dedent`
+        ---
+        created: 2021-07-21T10:49:00+05:45
+        ---
+      `,
+      options: {
+        dateModified: false,
+        dateCreatedKey: 'created',
+        dateCreatedSourceOfTruth: 'file system',
+        fileCreatedTime: '2026-11-08T23:24:37-06:00',
+        format: 'YYYY-MM-DDTHH:mm:ssZ',
+        locale: 'en',
+      },
+    },
+    {
+      testName: 'A date modified written with an offset other than the local one is not replaced when it matches the file metadata',
+      before: dedent`
+        ---
+        modified: 2020-01-02T05:45:00+05:45
+        ---
+      `,
+      after: dedent`
+        ---
+        modified: 2020-01-02T05:45:00+05:45
+        ---
+      `,
+      options: {
+        dateCreated: false,
+        dateModifiedKey: 'modified',
+        fileModifiedTime: '2020-01-02T00:00:02+00:00',
+        currentTime: moment('2020-01-03T00:00:00+00:00'),
+        alreadyModified: false,
+        format: 'YYYY-MM-DDTHH:mm:ssZ',
+        locale: 'en',
+      },
+    },
     {
       testName: 'Respects modified key when nothing has changed',
       before: dedent`
@@ -572,6 +635,141 @@ ruleTest({
         currentTime: moment('Tuesday, February 5th 2026, 6:00:07 pm', 'dddd, MMMM Do YYYY, h:mm:ss a'),
         alreadyModified: false,
         dateModifiedSourceOfTruth: 'user or Linter edits',
+      },
+    },
+    {
+      testName: 'A quoted date created value in the set format is kept as it is when the frontmatter is the source of truth',
+      before: dedent`
+        ---
+        created: "2026-10-16T08:57:06+00:00"
+        modified: "2026-10-16T09:12:40+00:00"
+        ---
+      `,
+      after: dedent`
+        ---
+        created: "2026-10-16T08:57:06+00:00"
+        modified: "2026-10-16T09:12:40+00:00"
+        ---
+      `,
+      options: {
+        dateCreatedKey: 'created',
+        dateModifiedKey: 'modified',
+        format: 'YYYY-MM-DD[T]HH:mm:ssZ',
+        fileCreatedTime: '2026-10-16T08:57:06+00:00',
+        fileModifiedTime: '2026-10-16T09:12:40+00:00',
+        currentTime: moment('2026-10-18T06:30:00+00:00', 'YYYY-MM-DDTHH:mm:ssZ'),
+        alreadyModified: false,
+        dateCreatedSourceOfTruth: 'frontmatter',
+        dateModifiedSourceOfTruth: 'user or Linter edits',
+      },
+    },
+    {
+      testName: 'A single-quoted date created value in the set format is kept as it is when the file system is the source of truth',
+      before: dedent`
+        ---
+        created: '2026-10-16T08:57:06+00:00'
+        ---
+      `,
+      after: dedent`
+        ---
+        created: '2026-10-16T08:57:06+00:00'
+        ---
+      `,
+      options: {
+        dateModified: false,
+        dateCreatedKey: 'created',
+        format: 'YYYY-MM-DD[T]HH:mm:ssZ',
+        fileCreatedTime: '2026-10-16T08:57:06+00:00',
+        currentTime: moment('2026-10-18T06:30:00+00:00', 'YYYY-MM-DDTHH:mm:ssZ'),
+        alreadyModified: false,
+      },
+    },
+    {
+      testName: 'A quoted date modified value is replaced with the current time, still quoted, when the text was modified',
+      before: dedent`
+        ---
+        modified: "2026-10-16T09:12:40+00:00"
+        ---
+      `,
+      after: dedent`
+        ---
+        modified: "2026-10-18T06:30:00+00:00"
+        ---
+      `,
+      options: {
+        dateCreated: false,
+        dateModifiedKey: 'modified',
+        format: 'YYYY-MM-DD[T]HH:mm:ssZ',
+        fileModifiedTime: '2026-10-16T09:12:40+00:00',
+        currentTime: moment('2026-10-18T06:30:00+00:00', 'YYYY-MM-DDTHH:mm:ssZ'),
+        alreadyModified: true,
+        dateModifiedSourceOfTruth: 'user or Linter edits',
+      },
+    },
+    {
+      testName: 'A quoted date created value whose offset is not the local one is read as that instant when the frontmatter is the source of truth',
+      before: dedent`
+        ---
+        created: "2026-10-16T08:57:06-04:00"
+        ---
+      `,
+      after: dedent`
+        ---
+        created: "2026-10-16T12:57:06+00:00"
+        ---
+      `,
+      options: {
+        dateModified: false,
+        dateCreatedKey: 'created',
+        format: 'YYYY-MM-DD[T]HH:mm:ssZ',
+        fileCreatedTime: '2026-10-16T12:57:06+00:00',
+        currentTime: moment('2026-10-18T06:30:00+00:00', 'YYYY-MM-DDTHH:mm:ssZ'),
+        alreadyModified: false,
+        dateCreatedSourceOfTruth: 'frontmatter',
+      },
+    },
+    {
+      testName: 'A quoted date created value in another format is converted to the set format, still quoted, when the frontmatter is the source of truth',
+      before: dedent`
+        ---
+        created: "2026-10-16 08:57:06"
+        ---
+      `,
+      after: dedent`
+        ---
+        created: "2026-10-16T08:57:06+00:00"
+        ---
+      `,
+      options: {
+        dateModified: false,
+        dateCreatedKey: 'created',
+        format: 'YYYY-MM-DD[T]HH:mm:ssZ',
+        fileCreatedTime: '2026-10-17T00:00:00+00:00',
+        currentTime: moment('2026-10-18T06:30:00+00:00', 'YYYY-MM-DDTHH:mm:ssZ'),
+        alreadyModified: false,
+        dateCreatedSourceOfTruth: 'frontmatter',
+      },
+    },
+    {
+      testName: 'A quoted empty date created value is filled, still quoted, when the frontmatter is the source of truth',
+      before: dedent`
+        ---
+        created: ""
+        ---
+      `,
+      after: dedent`
+        ---
+        created: "2026-10-16T08:57:06+00:00"
+        ---
+      `,
+      options: {
+        dateModified: false,
+        dateCreatedKey: 'created',
+        format: 'YYYY-MM-DD[T]HH:mm:ssZ',
+        fileCreatedTime: '2026-10-16T08:57:06+00:00',
+        currentTime: moment('2026-10-18T06:30:00+00:00', 'YYYY-MM-DDTHH:mm:ssZ'),
+        alreadyModified: false,
+        dateCreatedSourceOfTruth: 'frontmatter',
       },
     },
   ],

@@ -121,7 +121,8 @@ export default class MoveInlineFieldsToYaml extends RuleBuilder<MoveInlineFields
       if (existingValue == null || options.howToHandleExistingKeys === 'Overwrite') {
         yamlValue = this.formatValues(newValues, existingArrayFormat, listKey, options);
       } else if (options.howToHandleExistingKeys === 'Merge into list') {
-        let existingValues = this.getMergeableValues(existingValue);
+        // the inline comment is included here so that a value with a comment is left alone
+        let existingValues = this.getMergeableValues(getYamlSectionValue(existingYaml, key, false, true));
         if (existingValues == null) {
           continue;
         } else if (listKey === OBSIDIAN_TAG_KEY) {
@@ -164,7 +165,7 @@ export default class MoveInlineFieldsToYaml extends RuleBuilder<MoveInlineFields
     // the frontmatter is updated first so that removing lines from the body cannot turn the start of the body into frontmatter
     let newText = initYAML(text);
     newText = formatYAML(newText, (yaml: string) => {
-      yaml = yaml.replace('---\n', '').replace('---', '');
+      yaml = yaml.replace(/^---\n/, '').replace(/---$/, '');
       for (const update of yamlUpdates) {
         yaml = setYamlSection(yaml, update.key, update.value, false);
       }
