@@ -7,6 +7,7 @@ import { moment, TFile, Vault } from 'obsidian';
 import { createRunLinterRulesOptions, runMainThreadRules } from './rules-runner';
 import { LinterSettings } from '../settings-data';
 import { LinterWorker, LinterWorkerInfo, RunLinterRulesOptions } from '../typings/worker';
+import { recordRuleRuns } from '../utils/rule-stats';
 import { setLogs } from '../utils/logger';
 import { stripCr } from '../utils/strings';
 import { ensureIsLinteError, handleLintError } from '../utils/error';
@@ -38,7 +39,7 @@ export class FileLintManager {
   callbacks: Map<string, FileCallback>;
   defaultMisspellings: Map<string, string>;
 
-  public constructor(public numWorkers: number, public momentLocale: string, private settings: LinterSettings, private vault: Vault) {
+  public constructor(public numWorkers: number, public momentLocale: string, private settings: LinterSettings, private vault: Vault, private onRuleStatsRecorded?: () => void) {
     this.workers = [];
     this.busy = [];
 
@@ -96,6 +97,16 @@ export class FileLintManager {
     }
 
     this.workers = [];
+  }
+
+  private recordRuleRun(data: RunLinterRulesOptions) {
+    if (!data.ruleRunReport || data.ruleRunReport.ran.length === 0) {
+      return;
+    }
+
+    const today = new Date().toISOString().slice(0, 10);
+    this.settings.ruleStats = recordRuleRuns(this.settings.ruleStats ?? {}, data.ruleRunReport, today);
+    this.onRuleStatsRecorded?.();
   }
 
   public restartWorkers(): void {
@@ -174,6 +185,7 @@ export class FileLintManager {
       }
 
       runMainThreadRules(data, () => moment());
+      this.recordRuleRun(data);
 
       const callback = this.callbacks.get(data.fileInfo.path);
       if (callback) {

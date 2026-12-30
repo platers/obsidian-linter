@@ -5,6 +5,7 @@ import LinterPlugin from '../main';
 import { Rule, RuleType, ruleTypeToRules } from '../rules';
 import { richDescription } from './helpers';
 import { getTextInLanguage, LanguageStringKey } from '../lang/helpers';
+import { formatRuleStats } from '../utils/rule-stats';
 import { LinterSettingsKeys } from '../settings-data';
 import { ArrayFormats } from '../utils/yaml';
 import { logsFromLastRun, setLogLevel } from '../utils/logger';
@@ -453,6 +454,18 @@ export class SettingTab extends PluginSettingTab {
               await this.plugin.saveSettings();
               this.refreshDomState();
             }));
+        },
+      },
+      {
+        name: getTextInLanguage('tabs.debug.rule-statistics.name'),
+        desc: richDescription(getTextInLanguage('tabs.debug.rule-statistics.description')),
+        render: (setting) => {
+          setting.addTextArea((cb) => {
+            cb.inputEl.readOnly = true;
+            cb.setValue(formatRuleStats(settings.ruleStats ?? {}, getTextInLanguage('tabs.debug.rule-statistics.never'))
+              || getTextInLanguage('tabs.debug.rule-statistics.empty'));
+            cb.inputEl.addClass('linter-debug-readonly');
+          });
         },
       },
       {

@@ -1,4 +1,5 @@
 import { LinterSettings } from "../settings-data";
+import { RuleRunReport } from "../utils/rule-stats";
 
 export interface TFile {
   /**
@@ -64,6 +65,8 @@ export type RunLinterRulesOptions = {
   logsFromRun: string[],
   defaultMisspellings: Map<string, string>,
   runAddBlankAfterYamlPostTimestamp?: boolean,
+  // Which rules ran for this file, and which of them changed it. Aliases only.
+  ruleRunReport?: RuleRunReport,
   errorTemplateString?: string,
   useLogTemplateInNotice?: boolean,
   errorNoticeTimeout?: number,

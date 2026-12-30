@@ -313,6 +313,12 @@ export default {
         'name': 'Linter logs',
         'description': 'The logs from the last <code>Lint on save</code> or the last lint current file run if enabled.',
       },
+      'rule-statistics': {
+        'name': 'Rule statistics',
+        'description': 'How many times each rule has run on this device, how many times it changed a file, and the date it last made a change. Only these counts are kept. Note text is not stored and nothing is sent over the network.',
+        'never': 'never',
+        'empty': 'No rule has run yet.',
+      },
     },
   },
 
