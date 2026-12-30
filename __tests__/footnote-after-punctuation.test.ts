@@ -6,6 +6,11 @@ ruleTest({
   RuleBuilderClass: FootnoteAfterPunctuation,
   testCases: [
     {
+      testName: 'Only moves adjacent punctuation and leaves a reference in the middle of text alone',
+      before: 'First[^1], next[^2] . middle[^3]sentence. Leave[^4]  .',
+      after: 'First,[^1] next.[^2] middle[^3]sentence. Leave[^4]  .',
+    },
+    {
       testName: 'Leaves footnotes inside fenced code unchanged',
       before: '```\nText[^1].\n```\n\nText[^2].',
       after: '```\nText[^1].\n```\n\nText.[^2]',
