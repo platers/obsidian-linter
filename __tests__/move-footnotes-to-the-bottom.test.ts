@@ -440,5 +440,37 @@ ruleTest({
         includeBlankLineBetweenFootnotes: true,
       },
     },
+    { // accounts for https://github.com/platers/obsidian-linter/issues/1398
+      testName: 'Moving footnotes to the bottom matches footnote references to footnote keys regardless of case',
+      before: dedent`
+        hello [^testkey]
+        ${''}
+        [^testKey]: testing
+        ${''}
+        After
+      `,
+      after: dedent`
+        hello [^testkey]
+        ${''}
+        After
+        ${''}
+        [^testKey]: testing
+      `,
+    },
+    { // accounts for https://github.com/platers/obsidian-linter/issues/1398
+      testName: 'Moving footnotes to the bottom sorts footnotes by their first reference regardless of the case of the reference',
+      before: dedent`
+        First [^B] and then [^a] and [^b]
+        ${''}
+        [^a]: first
+        [^b]: second
+      `,
+      after: dedent`
+        First [^B] and then [^a] and [^b]
+        ${''}
+        [^b]: second
+        [^a]: first
+      `,
+    },
   ],
 });

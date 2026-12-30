@@ -3,7 +3,7 @@ import type { Position, Point } from 'unist';
 import type { Heading, ListItem, Nodes, Parent, Root, Text } from 'mdast';
 import { ProtectedRanges } from './protected-ranges';
 import { makeSureContentHasEmptyLinesAddedBeforeAndAfter, replaceTextBetweenStartAndEndWithNewValue, replaceTextRanges, textReplacement, getStartOfLineIndex, getStartOfLineWhitespaceOrBlockquoteLevel } from './strings';
-import { genericLinkRegex, tableRow, tableSeparator, tableStartingPipe, customIgnoreAllStartIndicator, customIgnoreAllEndIndicator, footnoteDefinitionIndicatorAtStartOfLine, emptyLineMathBlockquoteRegex, startsWithBlockquote, startsWithListMarkerRegex, calloutTypeRegex, hanCharacterOrCommonChinesePunctuationRegex } from './regex';
+import { genericLinkRegex, tableRow, tableSeparator, tableStartingPipe, customIgnoreAllStartIndicator, customIgnoreAllEndIndicator, footnoteDefinitionIndicatorAtStartOfLine, emptyLineMathBlockquoteRegex, startsWithBlockquote, startsWithListMarkerRegex, calloutTypeRegex, hanCharacterOrCommonChinesePunctuationRegex, escapeRegExp } from './regex';
 import { gfmFootnote } from 'micromark-extension-gfm-footnote';
 import { frontmatter } from 'micromark-extension-frontmatter';
 import { frontmatterFromMarkdown } from 'mdast-util-frontmatter';
@@ -412,6 +412,25 @@ export function getHeaderTextPositions(text: string): PositionPlusText[] {
 // mdast helper methods
 
 /**
+ * Gets the last index of the footnote key in the text at or before the provided index ignoring case since footnote keys are case-insensitive.
+ * @param {string} text The text to search
+ * @param {string} footnoteKey The footnote key to search for (e.g. `[^key]`)
+ * @param {number} fromIndex The last index the footnote key is allowed to start at
+ * @return {number} The index of the footnote key or -1 if it was not found
+ */
+function lastIndexOfFootnoteKey(text: string, footnoteKey: string, fromIndex: number): number {
+  const footnoteKeyRegex = new RegExp(escapeRegExp(footnoteKey), 'gi');
+  let lastIndex = -1;
+  let match: RegExpExecArray | null;
+  while ((match = footnoteKeyRegex.exec(text)) !== null && match.index <= fromIndex) {
+    lastIndex = match.index;
+    footnoteKeyRegex.lastIndex = match.index + 1;
+  }
+
+  return lastIndex;
+}
+
+/**
  * Moves footnote declarations to the end of the document.
  * @param {string} text The text to move footnotes in
  * @param {boolean} includeBlankLinesBetweenFootnotes Whether to have a blank line between footnotes
@@ -436,12 +455,13 @@ export function moveFootnotesToEnd(text: string, includeBlankLinesBetweenFootnot
 
   const getAllReferencePositionsForFootnote = function (text: string, footnote: string, startOfFootnoteReferenceSearch: number): void {
     const footnoteReference = footnote.match(/\[\^.*?\]/)[0];
+    const normalizedFootnoteReference = footnoteReference.toLowerCase();
 
-    if (footnoteKeyToFootnoteKeyInfo.has(footnoteReference)) {
-      const keyInfo = footnoteKeyToFootnoteKeyInfo.get(footnoteReference);
+    if (footnoteKeyToFootnoteKeyInfo.has(normalizedFootnoteReference)) {
+      const keyInfo = footnoteKeyToFootnoteKeyInfo.get(normalizedFootnoteReference);
       keyInfo.footnotesReferencingKey.push(footnote);
 
-      footnoteKeyToFootnoteKeyInfo.set(footnoteReference, keyInfo);
+      footnoteKeyToFootnoteKeyInfo.set(normalizedFootnoteReference, keyInfo);
 
       return;
     }
@@ -452,7 +472,7 @@ export function moveFootnotesToEnd(text: string, includeBlankLinesBetweenFootnot
       if (startOfFootnoteReferenceSearch < 0) {
         break;
       }
-      footnoteReferenceLocation = text.lastIndexOf(footnoteReference, startOfFootnoteReferenceSearch);
+      footnoteReferenceLocation = lastIndexOfFootnoteKey(text, footnoteReference, startOfFootnoteReferenceSearch);
       if (footnoteReferenceLocation === -1) {
         continue;
       }
@@ -470,7 +490,7 @@ export function moveFootnotesToEnd(text: string, includeBlankLinesBetweenFootnot
       footnotesReferencingKey: [footnote],
     };
 
-    footnoteKeyToFootnoteKeyInfo.set(footnoteReference, keyInfo);
+    footnoteKeyToFootnoteKeyInfo.set(normalizedFootnoteReference, keyInfo);
   };
 
   // Finish discovery before removing anything: protected ranges describe the original document.
@@ -556,7 +576,7 @@ export function reIndexFootnotes(text: string, protectedRanges: ProtectedRanges)
     const footnoteReference = footnote.match(/\[\^.*?\]/)[0];
     footnoteToFootnoteKey.set(footnote, footnoteReference);
 
-    const footnoteKeyAlreadyUsed = footnoteKeys.has(footnoteReference);
+    const footnoteKeyAlreadyUsed = footnoteKeys.has(footnoteReference.toLowerCase());
     if (footnoteKeyAlreadyUsed && footnotes.includes(footnote)) {
       return;
     } else if (footnoteKeyAlreadyUsed) {
@@ -565,7 +585,7 @@ export function reIndexFootnotes(text: string, protectedRanges: ProtectedRanges)
 
     let footnoteReferenceLocation: number;
     do {
-      footnoteReferenceLocation = text.lastIndexOf(footnoteReference, startOfFootnoteReferenceSearch);
+      footnoteReferenceLocation = lastIndexOfFootnoteKey(text, footnoteReference, startOfFootnoteReferenceSearch);
       if (footnoteReferenceLocation === -1) {
         continue;
       }
@@ -578,7 +598,7 @@ export function reIndexFootnotes(text: string, protectedRanges: ProtectedRanges)
       startOfFootnoteReferenceSearch = footnoteReferenceLocation - 1;
     } while (footnoteReferenceLocation > 0);
 
-    footnoteKeys.add(footnoteReference);
+    footnoteKeys.add(footnoteReference.toLowerCase());
   };
 
   for (const position of positions) {
@@ -598,7 +618,7 @@ export function reIndexFootnotes(text: string, protectedRanges: ProtectedRanges)
     footnotesAdded.add(footnote);
     const footnoteKey = footnoteToFootnoteKey.get(footnote);
     const newFootnoteKey = `[^${footnoteIndex++}]`;
-    oldKeyToNewKey.set(footnoteKey, newFootnoteKey);
+    oldKeyToNewKey.set(footnoteKey.toLowerCase(), newFootnoteKey);
   }
 
   footnoteReferenceLocationInfo.sort((pos1: keyInfo, pos2: keyInfo) => {
@@ -609,7 +629,7 @@ export function reIndexFootnotes(text: string, protectedRanges: ProtectedRanges)
   const replacements: textReplacement[] = [];
   const deletions: textReplacement[] = [];
   for (const footnoteReference of footnoteReferenceLocationInfo) {
-    const newFootnoteKey = oldKeyToNewKey.get(footnoteReference.key);
+    const newFootnoteKey = oldKeyToNewKey.get(footnoteReference.key.toLowerCase());
 
     replacements.push({ startIndex: footnoteReference.position, endIndex: footnoteReference.position + footnoteReference.key.length, value: newFootnoteKey });
   }
@@ -628,7 +648,7 @@ export function reIndexFootnotes(text: string, protectedRanges: ProtectedRanges)
 
     footnotesAdded.add(footnote);
     const footnoteKey = footnoteToFootnoteKey.get(footnote);
-    const newFootnoteKey = oldKeyToNewKey.get(footnoteKey);
+    const newFootnoteKey = oldKeyToNewKey.get(footnoteKey.toLowerCase());
     // A differently worded definition with the same key may already be in the reference edits.
     if (!replacements.some((replacement) => replacement.startIndex === position.start.offset)) {
       replacements.push({ startIndex: position.start.offset, endIndex: position.start.offset + footnoteKey.length, value: newFootnoteKey });
