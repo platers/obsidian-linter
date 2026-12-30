@@ -32,7 +32,7 @@ export default class SpaceAfterListMarkers extends RuleBuilder<SpaceAfterListMar
       guardRange: (match: RegExpMatchArray, startIndex: number) => ({startIndex, endIndex: startIndex + match[0].length}),
     };
     const replacements = collectUnprotectedRegexReplacements(
-        text, /^(\s*\d+\.|\s*[-+*])[^\S\r\n]+/gm, protectedRanges, rangesForMatch,
+        text, /^(\s*\d+[.)]|\s*[-+*])[^\S\r\n]+/gm, protectedRanges, rangesForMatch,
     );
     // Ordered markers were already handled above. Omitting that redundant alternative keeps
     // the edits disjoint; normalizing marker whitespace cannot enable a new checkbox match.
