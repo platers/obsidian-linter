@@ -1351,5 +1351,29 @@ ruleTest({
         fileName: 'Filename',
       },
     },
+    {
+      testName: 'A YAML line that ends in three dashes is not joined with the line after it',
+      before: dedent`
+        ---
+        # ---------- note info ----------
+        status: draft
+        ---
+        # Title
+      `,
+      after: dedent`
+        ---
+        # ---------- note info ----------
+        status: draft
+        aliases:
+          - Title
+        linter:
+          yaml-title-alias: Title
+        ---
+        # Title
+      `,
+      options: {
+        fileName: 'Filename',
+      },
+    },
   ],
 });

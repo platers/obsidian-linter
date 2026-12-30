@@ -49,7 +49,7 @@ export default class YamlTitleAlias extends RuleBuilder<YamlTitleAliasOptions> {
 
     const shouldRemoveTitleAlias = !options.keepAliasThatMatchesTheFilename && unescapedTitle === options.fileName;
 
-    let newYaml = yaml.replace('---\n', '').replace('\n---', '');
+    let newYaml = yaml;
     const parsedYaml = loadYAML(yaml);
     let aliasHelperKey = options.aliasHelperKey || DEFAULT_LINTER_ALIASES_HELPER_KEY;
     if (aliasHelperKey.endsWith(':')) {
