@@ -114,7 +114,10 @@ const createEsbuildArgs = function (banner, entryPoint, outfile, extraPlugins) {
     format: 'cjs',
     target: 'es2020',
     sourcemap: prod ? false : 'inline',
-    minify: prod,
+    // Not `minify`: it also shortens identifiers, and Microsoft Defender takes several times longer to scan
+    // a main.js with shortened identifiers, which slows Obsidian's first start after a reboot on Windows.
+    minifyWhitespace: prod,
+    minifySyntax: prod,
     treeShaking: true,
     outfile: outfile,
   };
