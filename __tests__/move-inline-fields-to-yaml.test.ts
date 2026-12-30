@@ -740,5 +740,20 @@ ruleTest({
         howToHandleExistingKeys: 'Overwrite',
       },
     },
+    {
+      testName: 'Three dashes inside a YAML value are kept when a field is moved to the YAML frontmatter',
+      before: dedent`
+        ---
+        title: A --- B
+        ---
+        status:: done
+      `,
+      after: dedent`
+        ---
+        title: A --- B
+        status: done
+        ---
+      `,
+    },
   ],
 });
