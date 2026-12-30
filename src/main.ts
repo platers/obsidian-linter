@@ -106,7 +106,9 @@ export default class LinterPlugin extends Plugin {
 
     await this.loadSettings();
 
-    this.lintFileManager = new FileLintManager(1, this.momentLocale, this.settings, this.app.vault);
+    this.lintFileManager = new FileLintManager(1, this.momentLocale, this.settings, this.app.vault, () => {
+      void this.saveSettings();
+    });
 
     this.addCommands();
     this.registerView(diffPreviewViewType, (leaf) => new DiffPreviewView(leaf));
@@ -160,6 +162,9 @@ export default class LinterPlugin extends Plugin {
     }
     if (typeof this.settings.logLevel === 'number') {
       this.settings.logLevel = convertNumberToLogLevel(this.settings.logLevel);
+    }
+    if (!this.settings.ruleStats) {
+      this.settings.ruleStats = {};
     }
 
     setLogLevel(this.settings.logLevel);

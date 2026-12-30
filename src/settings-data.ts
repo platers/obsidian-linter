@@ -1,4 +1,5 @@
 import { NestedKeyOf } from './utils/nested-keyof';
+import { RuleStats } from './utils/rule-stats';
 import { ArrayFormats, QuoteCharacter } from './utils/yaml';
 
 // CommonStyles are settings that are used in multiple places and thus need to be external to rules themselves to help facilitate their use
@@ -47,6 +48,8 @@ export interface LinterSettings {
   filesToIgnore: FileToIgnore[];
   linterLocale: string;
   logLevel: string;
+  // Local counts of how often each rule has run and changed a file.
+  ruleStats: RuleStats;
   lintCommands: LintCommand[];
   customRegexes: CustomReplace[];
   commonStyles: CommonStyles;
@@ -74,6 +77,7 @@ export const DEFAULT_SETTINGS: LinterSettings = {
   filesToIgnore: [],
   linterLocale: 'system-default',
   logLevel: 'ERROR',
+  ruleStats: {},
   lintCommands: [],
   customRegexes: [],
   commonStyles: {

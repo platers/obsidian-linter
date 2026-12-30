@@ -36,6 +36,7 @@ import MoveInlineFieldsToYaml from '../rules/move-inline-fields-to-yaml';
 import YamlTimestamp from '../rules/yaml-timestamp';
 import YamlKeySort from '../rules/yaml-key-sort';
 import { moveDisabledRulesIntoLinterNamespace } from '../utils/yaml';
+import { RuleRunReport } from '../utils/rule-stats';
 
 const rulesThatMustSeeEarlierWork = [
   'move-footnotes-to-the-bottom',
@@ -57,6 +58,8 @@ export function lintText(runOptions: RunLinterRulesOptions): string {
   timingBegin(preRuleText);
   let newText = runBeforeRegularRules(runOptions);
   timingEnd(preRuleText);
+  const ruleRunReport: RuleRunReport = { ran: [], changed: [] };
+  runOptions.ruleRunReport = ruleRunReport;
 
   let hasCustomCorrections = false;
   for (const replacementFileInfo of (runOptions.settings.ruleConfigs['auto-correct-common-misspellings'] as { [k: string]: CustomAutoCorrectContent[] | null })['extra-auto-correct-files'] ?? [] as CustomAutoCorrectContent[]) {
@@ -113,7 +116,7 @@ export function lintText(runOptions: RunLinterRulesOptions): string {
     rulesToRun.push(rule);
   }
 
-  newText = runRulesInBatches(rulesToRun, newText, runOptions.settings, extraOptions);
+  newText = runRulesInBatches(rulesToRun, newText, runOptions.settings, extraOptions, ruleRunReport);
 
 
   const customRegexLogText = getTextInLanguage('logs.custom-regex');
@@ -199,12 +202,12 @@ export function runAfterRegularRules(currentText: string, runOptions: RunLinterR
   return newText;
 }
 
-export function runRulesInBatches(rulesToRun: Rule[], text: string, settings: LinterSettings, extraOptions: Options): string {
+export function runRulesInBatches(rulesToRun: Rule[], text: string, settings: LinterSettings, extraOptions: Options, report?: RuleRunReport): string {
   return runBatches(rulesToRun, text, settings, extraOptions,
-    (rule) => rule.type === RuleType.YAML || rulesThatMustSeeEarlierWork.includes(rule.alias));
+    (rule) => rule.type === RuleType.YAML || rulesThatMustSeeEarlierWork.includes(rule.alias), report);
 }
 
-function runBatches(rulesToRun: Rule[], text: string, settings: LinterSettings, extraOptions: Options, mustRunOnItsOwn: (rule: Rule) => boolean): string {
+function runBatches(rulesToRun: Rule[], text: string, settings: LinterSettings, extraOptions: Options, mustRunOnItsOwn: (rule: Rule) => boolean, report?: RuleRunReport): string {
   let index = 0;
   while (index < rulesToRun.length) {
     const snapshot = text;
@@ -236,10 +239,13 @@ function runBatches(rulesToRun: Rule[], text: string, settings: LinterSettings, 
       }
 
       const [ruleOutput] = RuleBuilderBase.applyIfEnabledBase(rule, snapshot, settings, extraOptions, context);
+      report?.ran.push(rule.alias);
       if (ruleOutput === snapshot) {
         index++;
         continue;
       }
+
+      report?.changed.push(rule.alias);
 
       if (!addEditsIfTheyDoNotClash(batchedEdits, getEditsBetween(snapshot, ruleOutput), snapshot)) {
         break;
