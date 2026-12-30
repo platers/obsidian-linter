@@ -14,7 +14,7 @@ export default class RemoveLeftoverFootnotesFromQuoteOnPaste extends RuleBuilder
     super({
       nameKey: 'rules.remove-leftover-footnotes-from-quote-on-paste.name',
       descriptionKey: 'rules.remove-leftover-footnotes-from-quote-on-paste.description',
-      ruleIgnoreTypes: [IgnoreTypes.wikiLink, IgnoreTypes.link, IgnoreTypes.image],
+      ruleIgnoreTypes: [IgnoreTypes.code, IgnoreTypes.inlineCode, IgnoreTypes.wikiLink, IgnoreTypes.link, IgnoreTypes.image],
       type: RuleType.PASTE,
     });
   }
