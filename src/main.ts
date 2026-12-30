@@ -764,7 +764,8 @@ export default class LinterPlugin extends Plugin {
 
         const currentFile = this.app.workspace.getActiveFile();
         const currentEditor = this.getEditor();
-        if (file == currentFile) {
+        // Obsidian does not write the editor's text to the file in Reading view, so the file has to be updated instead
+        if (file == currentFile && !this.isInReadingView()) {
           // when the editor has not changed between lints, the change can be made.
           if (runOptions.oldText === stripCr(currentEditor.getValue())) {
             this.applyEditorTextChange(runOptions.oldText, runOptions.newText, currentEditor, file);
@@ -1326,6 +1327,10 @@ export default class LinterPlugin extends Plugin {
 
   private getMarkdownView(): MarkdownView | null {
     return this.app.workspace.getActiveViewOfType(MarkdownView) ?? null;
+  }
+
+  private isInReadingView(): boolean {
+    return this.getMarkdownView()?.getMode() === 'preview';
   }
 
   /**
