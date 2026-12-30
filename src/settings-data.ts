@@ -42,6 +42,7 @@ export interface LinterSettings {
   lintOnFileChange: boolean;
   ignoreFilesOutsideVault: boolean;
   displayLintOnFileChangeNotice: boolean;
+  maximumLineNumber: number;
   additionalFileExtensions: string[];
   foldersToIgnore: string[];
   filesToIgnore: FileToIgnore[];
@@ -66,6 +67,7 @@ export const DEFAULT_SETTINGS: LinterSettings = {
   lintOnFileChange: false,
   ignoreFilesOutsideVault: false,
   displayLintOnFileChangeNotice: false,
+  maximumLineNumber: 0,
   settingsConvertedToConfigKeyValues: false,
   textAreaSettingsConvertedToListItemSettings: false,
   defaultArrayStyleMovedToCommonStyles: false,

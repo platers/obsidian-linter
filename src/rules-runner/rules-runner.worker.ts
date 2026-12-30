@@ -3,7 +3,7 @@
 import { clearLogs, logInfo, logsFromLastRun, setCollectLogs, setLogLevel } from '../utils/logger';
 import { RunLinterRulesOptions, WorkerMessage } from '../typings/worker';
 import { getDisabledRules } from '../rules';
-import { lintText } from './rules-runner';
+import { exceedsMaximumLineNumber, lintText } from './rules-runner';
 import '../rules-registry';
 import { ensureIsLinteError } from '../utils/error';
 import { getTextInLanguage } from '../lang/helpers';
@@ -21,7 +21,11 @@ onmessage = (event: WorkerMessage) => {
     clearLogs();
 
     const originalText = data.oldText;
-    const [disabledRules, skipFile] = getDisabledRules(originalText);
+    let skipFile = exceedsMaximumLineNumber(originalText, data.settings.maximumLineNumber);
+    let disabledRules: string[] = [];
+    if (!skipFile) {
+      [disabledRules, skipFile] = getDisabledRules(originalText);
+    }
     data.skipFile = skipFile;
     data.disabledRules = disabledRules;
 

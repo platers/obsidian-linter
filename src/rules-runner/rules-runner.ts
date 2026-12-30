@@ -51,6 +51,11 @@ const rulesThatMustSeeEarlierWork = [
  * @return {string} the text after all of the updates have been made.
  */
 export function lintText(runOptions: RunLinterRulesOptions): string {
+  if (exceedsMaximumLineNumber(runOptions.oldText, runOptions.settings.maximumLineNumber)) {
+    runOptions.skipFile = true;
+    return runOptions.oldText;
+  }
+
   timingBegin(getTextInLanguage('logs.rule-running'));
 
   const preRuleText = getTextInLanguage('logs.pre-rules');
@@ -389,6 +394,15 @@ export function runPasteLint(currentLine: string, selectedText: string, runOptio
   [newText] = BlockquotifyOnPaste.applyIfEnabled(newText, runOptions.settings, [], { lineContent: currentLine });
 
   return newText;
+}
+
+export function exceedsMaximumLineNumber(text: string, maximumLineNumber: number): boolean {
+  if (!Number.isInteger(maximumLineNumber) || maximumLineNumber <= 0) {
+    return false;
+  }
+
+  const lineCount = text === '' ? 0 : text.split('\n').length - Number(text.endsWith('\n'));
+  return lineCount > maximumLineNumber;
 }
 
 export function createRunLinterRulesOptions(text: string, file: TFile = null, momentLocale: string, settings: LinterSettings, defaultMisspellings: Map<string, string>): RunLinterRulesOptions {
