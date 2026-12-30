@@ -47,6 +47,8 @@ export interface LinterSettings {
   filesToIgnore: FileToIgnore[];
   linterLocale: string;
   logLevel: string;
+  // Background linting workers. 1 is the default; 3 is the most a vault may use.
+  backgroundWorkerCount: number;
   lintCommands: LintCommand[];
   customRegexes: CustomReplace[];
   commonStyles: CommonStyles;
@@ -74,6 +76,7 @@ export const DEFAULT_SETTINGS: LinterSettings = {
   filesToIgnore: [],
   linterLocale: 'system-default',
   logLevel: 'ERROR',
+  backgroundWorkerCount: 1,
   lintCommands: [],
   customRegexes: [],
   commonStyles: {
@@ -110,4 +113,21 @@ export function moveDefaultArrayStyleToCommonStyles(settings: LinterSettings): b
   }
 
   return updateMade;
+}
+
+/** The smallest and largest number of background linting workers a vault may use. */
+export const MIN_BACKGROUND_WORKERS = 1;
+export const MAX_BACKGROUND_WORKERS = 3;
+
+/**
+ * Keeps a saved worker count inside the allowed range.
+ * A missing or non-numeric value uses the default of one worker.
+ */
+export function clampBackgroundWorkerCount(value: unknown): number {
+  const count = typeof value === 'number' ? value : Number(value);
+  if (!Number.isFinite(count)) {
+    return MIN_BACKGROUND_WORKERS;
+  }
+
+  return Math.min(MAX_BACKGROUND_WORKERS, Math.max(MIN_BACKGROUND_WORKERS, Math.trunc(count)));
 }

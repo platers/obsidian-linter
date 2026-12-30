@@ -5,6 +5,7 @@ import LinterPlugin from '../main';
 import { Rule, RuleType, ruleTypeToRules } from '../rules';
 import { richDescription } from './helpers';
 import { getTextInLanguage, LanguageStringKey } from '../lang/helpers';
+import { clampBackgroundWorkerCount, MAX_BACKGROUND_WORKERS, MIN_BACKGROUND_WORKERS } from '../settings-data';
 import { LinterSettingsKeys } from '../settings-data';
 import { ArrayFormats } from '../utils/yaml';
 import { logsFromLastRun, setLogLevel } from '../utils/logger';
@@ -132,6 +133,29 @@ export class SettingTab extends PluginSettingTab {
     for (const locale of moment.locales()) {
       localeOptions[locale] = locale;
     }
+
+    items.push({
+      name: getTextInLanguage('tabs.general.background-worker-count.name'),
+      desc: richDescription(getTextInLanguage('tabs.general.background-worker-count.description')),
+      render: (setting) => {
+        setting.addDropdown((dd) => {
+          for (let count = MIN_BACKGROUND_WORKERS; count <= MAX_BACKGROUND_WORKERS; count++) {
+            dd.addOption(String(count), String(count));
+          }
+          dd.setValue(String(clampBackgroundWorkerCount(settings.backgroundWorkerCount)));
+          dd.onChange(async (value) => {
+            const count = clampBackgroundWorkerCount(value);
+            if (count === settings.backgroundWorkerCount) {
+              return;
+            }
+
+            settings.backgroundWorkerCount = count;
+            await this.plugin.saveSettings();
+            this.plugin.applyBackgroundWorkerCount();
+          });
+        });
+      },
+    });
 
     items.push({
       name: getTextInLanguage('tabs.general.override-locale.name'),
