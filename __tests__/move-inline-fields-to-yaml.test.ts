@@ -721,6 +721,25 @@ ruleTest({
         ---
       `,
     },
+    { // accounts for https://github.com/platers/obsidian-linter/issues/1719
+      testName: 'Overwriting a multi-line array with an inline comment keeps the array style and the comment',
+      before: dedent`
+        ---
+        key: # x
+          - a
+        ---
+        key:: b
+      `,
+      after: dedent`
+        ---
+        key: # x
+          - b
+        ---
+      `,
+      options: {
+        howToHandleExistingKeys: 'Overwrite',
+      },
+    },
     {
       testName: 'Three dashes inside a YAML value are kept when a field is moved to the YAML frontmatter',
       before: dedent`

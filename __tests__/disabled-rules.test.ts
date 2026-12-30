@@ -413,6 +413,24 @@ const oldLinterKeysMigrationTestCases: disabledRulesMigrationTestCase[] = [
       Text
     `,
   },
+  { // accounts for https://github.com/platers/obsidian-linter/issues/1719
+    name: 'inline comments are moved along with the values of the old keys',
+    before: dedent`
+      ---
+      disabled rules: [rule-1] # x
+      linter-yaml-title-alias: Title # y
+      ---
+      Text
+    `,
+    after: dedent`
+      ---
+      linter:
+        disabled-rules: [rule-1] # x
+        yaml-title-alias: Title # y
+      ---
+      Text
+    `,
+  },
 ];
 
 describe('Old Linter keys migration', () => {
