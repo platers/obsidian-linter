@@ -1,13 +1,43 @@
-import {updateBlockquotes} from '../utils/mdast';
+import {getPositions, MDAstTypes, updateBlockquotes} from '../utils/mdast';
 import {Options, RuleType} from '../rules';
 import RuleBuilder, {DropdownOptionBuilder, ExampleBuilder, OptionBuilderBase} from './rule-builder';
 import dedent from 'ts-dedent';
-import {IgnoreTypes} from '../utils/ignore-types';
+import {IgnoreTypes, TextRange} from '../utils/ignore-types';
 import {getStartOfLineWhitespaceOrBlockquoteLevel, replaceTextBetweenStartAndEndWithNewValue} from '../utils/strings';
 import {startsWithListMarkerRegex} from '../utils/regex';
 import {LintContext, ProtectedRanges, redactProtected} from '../utils/protected-ranges';
 
 type BlockquoteStyleValues = 'no space' | 'space';
+
+/**
+ * Collects source ranges for list items nested inside blockquotes.
+ *
+ * Only list items enclosed by a blockquote are included so that a blockquote
+ * nested inside an outer list item still has its own indicator spacing normalized.
+ * @param {string} text The markdown document being linted
+ * @return {ProtectedRanges} Merged ranges covering list items within blockquotes
+ */
+function getBlockquoteListItemRanges(text: string): ProtectedRanges {
+  const blockquotePositions = getPositions(MDAstTypes.Blockquote, text);
+  if (blockquotePositions.length === 0) {
+    return new ProtectedRanges([]);
+  }
+
+  const listItemPositions = getPositions(MDAstTypes.ListItem, text);
+  const ranges: TextRange[] = [];
+  for (const listItem of listItemPositions) {
+    const startIndex = listItem.start.offset;
+    const endIndex = listItem.end.offset;
+    const isInsideBlockquote = blockquotePositions.some(
+        (bq) => startIndex >= bq.start.offset && endIndex <= bq.end.offset,
+    );
+    if (isInsideBlockquote) {
+      ranges.push({startIndex, endIndex});
+    }
+  }
+
+  return new ProtectedRanges(ranges);
+}
 
 class BlockquoteStyleOptions implements Options {
   style: BlockquoteStyleValues = 'space';
@@ -29,9 +59,10 @@ export default class BlockquoteStyle extends RuleBuilder<BlockquoteStyleOptions>
   }
   apply(text: string, options: BlockquoteStyleOptions, protectedRanges: ProtectedRanges): string {
     const codeAndMath = LintContext.for(text).protectedRangesFor([IgnoreTypes.code, IgnoreTypes.math]);
+    const blockquoteListItems = getBlockquoteListItemRanges(text);
     return updateBlockquotes(text, (blockquote: string, offset: number) => {
       const protectedLines: boolean[] = [];
-      const listItemMarkerLines: boolean[] = [];
+      const listItemLines: boolean[] = [];
       const linesWithContent: boolean[] = [];
       let currentIndex = 0;
       let done = false;
@@ -47,22 +78,23 @@ export default class BlockquoteStyle extends RuleBuilder<BlockquoteStyleOptions>
         const lineEnd = offset + nextNewLine + (done ? 1 : 0);
         protectedLines.push(codeAndMath.isProtected(lineStart, lineEnd) || protectedRanges.isProtected(lineStart, contentStart));
         const restOfLine = redactProtected(text, protectedRanges, contentStart, lineEnd);
-        listItemMarkerLines.push(startsWithListMarkerRegex.test(restOfLine));
-        linesWithContent.push(restOfLine.trim() !== '');
+        const hasContent = restOfLine.trim() !== '';
+        listItemLines.push(hasContent && (startsWithListMarkerRegex.test(restOfLine) || blockquoteListItems.isProtected(contentStart, lineEnd)));
+        linesWithContent.push(hasContent);
         currentIndex = nextNewLine + 1;
       } while (!done);
 
-      return (currentBlockquote: string) => this.updateBlockquoteLines(currentBlockquote, options.style === 'space' ? this.addSpaceToIndicator : this.removeSpaceFromIndicator, protectedLines, listItemMarkerLines, linesWithContent);
+      return (currentBlockquote: string) => this.updateBlockquoteLines(currentBlockquote, options.style === 'space' ? this.addSpaceToIndicator : this.removeSpaceFromIndicator, protectedLines, listItemLines, linesWithContent);
     });
   }
-  removeSpaceFromIndicator(this:void, startOfLine: string, isListItemMarkerLine: boolean): string {
-    if (isListItemMarkerLine) {
+  removeSpaceFromIndicator(this:void, startOfLine: string, isListItemLine: boolean): string {
+    if (isListItemLine) {
       return startOfLine.replace(/>[ \t]+>/g, '>>');
     }
 
     return startOfLine.replace(/>[ \t]+/g, '>');
   }
-  addSpaceToIndicator(this:void, startOfLine: string, isListItemMarkerLine: boolean, lineHasContent: boolean = true): string {
+  addSpaceToIndicator(this:void, startOfLine: string, isListItemLine: boolean, lineHasContent: boolean = true): string {
     // A blockquote line with nothing on it gets no space after its indicator. Adding one leaves
     // trailing whitespace that "trailing spaces" then removes, so with both rules on the two would
     // undo each other forever and the file would never settle.
@@ -73,14 +105,14 @@ export default class BlockquoteStyle extends RuleBuilder<BlockquoteStyleOptions>
     // first we add spaces to blockquote indicators that are not followed by a space and then to catch any that were not handled already
     // we make sure to add a space between any 2 indicators that are side by side
     const newStartOfLine = startOfLine.replace(/>([^ ]|$)/g, '> $1').replace(/>>/g, '> >');
-    if (isListItemMarkerLine) {
+    if (isListItemLine) {
       return newStartOfLine;
     }
 
     // since we are not dealing with a list item or checklist line, we can go ahead and remove multiple spaces
     return newStartOfLine.replace(/>(?:[ \t]{2,}|\t+)/g, '> ');
   }
-  updateBlockquoteLines(blockquote: string, startOfLineModification: (startOfLine: string, isListMarker: boolean, lineHasContent: boolean) => string, protectedLines: boolean[], listItemMarkerLines: boolean[], linesWithContent: boolean[]): string {
+  updateBlockquoteLines(blockquote: string, startOfLineModification: (startOfLine: string, isListItemLine: boolean, lineHasContent: boolean) => string, protectedLines: boolean[], listItemLines: boolean[], linesWithContent: boolean[]): string {
     let currentIndex = 0;
     let nextNewLine: number;
     let startOfLine: string;
@@ -105,7 +137,7 @@ export default class BlockquoteStyle extends RuleBuilder<BlockquoteStyleOptions>
         continue;
       }
 
-      updatedStartOfLine = startOfLineModification(startOfLine, listItemMarkerLines[currentLine], linesWithContent[currentLine]);
+      updatedStartOfLine = startOfLineModification(startOfLine, listItemLines[currentLine], linesWithContent[currentLine]);
 
 
       // since start of index refers to where the new line character is
@@ -165,6 +197,30 @@ export default class BlockquoteStyle extends RuleBuilder<BlockquoteStyleOptions>
         `,
         options: {
           style: 'no space',
+        },
+      }),
+      new ExampleBuilder({
+        description: 'List item continuation paragraphs inside blockquotes retain their indentation',
+        before: dedent`
+          >- List item 1.
+          >
+          > - List item 2.
+          >
+          >    Second paragraph.
+          >
+          >- List item 3.
+        `,
+        after: dedent`
+          > - List item 1.
+          >
+          > - List item 2.
+          >
+          >    Second paragraph.
+          >
+          > - List item 3.
+        `,
+        options: {
+          style: 'space',
         },
       }),
 

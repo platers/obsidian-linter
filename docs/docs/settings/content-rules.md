@@ -203,6 +203,32 @@ After:
 > <strong>Note that html is not affected in blockquotes</strong>
 ``````
 </details>
+<details><summary>List item continuation paragraphs inside blockquotes retain their indentation</summary>
+
+Before:
+
+`````` markdown
+>- List item 1.
+>
+> - List item 2.
+>
+>    Second paragraph.
+>
+>- List item 3.
+``````
+
+After:
+
+`````` markdown
+> - List item 1.
+>
+> - List item 2.
+>
+>    Second paragraph.
+>
+> - List item 3.
+``````
+</details>
 <details><summary>When style = `no space`, spaces are removed after a blockquote indicator</summary>
 
 Before:
