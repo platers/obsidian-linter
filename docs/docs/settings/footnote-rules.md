@@ -8,7 +8,7 @@
 
 Alias: `footnote-after-punctuation`
 
-Ensures that footnote references are placed after punctuation, not before.
+Moves footnote references that immediately precede a comma, period, semicolon, exclamation mark, colon, or question mark to after that punctuation. A single intervening space is permitted. References separated from punctuation by other content are left in place.
 
 
 

@@ -540,7 +540,7 @@ export default {
     // footnote-after-punctuation.ts
     'footnote-after-punctuation': {
       'name': 'Footnote after punctuation',
-      'description': 'Ensures that footnote references are placed after punctuation, not before.',
+      'description': 'Moves footnote references that immediately precede a comma, period, semicolon, exclamation mark, colon, or question mark to after that punctuation. A single intervening space is permitted. References separated from punctuation by other content are left in place.',
     },
     // force-yaml-escape.ts
     'force-yaml-escape': {
