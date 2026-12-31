@@ -377,5 +377,37 @@ ruleTest({
         yamlSortOrderForOtherKeys: 'Ascending Alphabetical',
       },
     },
+    { // accounts for https://github.com/platers/obsidian-linter/issues/1402
+      testName: 'Empty frontmatter is left alone',
+      before: dedent`
+        ---
+        ---
+        ${''}
+        # Heading
+      `,
+      after: dedent`
+        ---
+        ---
+        ${''}
+        # Heading
+      `,
+    },
+    { // accounts for https://github.com/platers/obsidian-linter/issues/1402
+      testName: 'Frontmatter that only contains a comment is left alone',
+      before: dedent`
+        ---
+        # comment
+        ---
+        ${''}
+        # Heading
+      `,
+      after: dedent`
+        ---
+        # comment
+        ---
+        ${''}
+        # Heading
+      `,
+    },
   ],
 });

@@ -62,12 +62,11 @@ export default class YamlKeySort extends RuleBuilder<YamlKeySortOptions> {
 
     const yamlObject = loadYAML(yamlText);
     const doc = parseYAML(yamlText);
-    const startingPriorityKeys = getEmptyDocument(doc);
-
     if (doc.contents == null) {
       return text;
     }
 
+    const startingPriorityKeys = getEmptyDocument(doc);
     let remainingKeys = this.getYAMLKeysSorted(yamlKeys, doc, startingPriorityKeys);
 
     const sortOrder = options.yamlSortOrderForOtherKeys;
