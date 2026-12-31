@@ -40,6 +40,8 @@ const skipRules = new Set<string>([
   'yaml-title',
   'yaml-title-alias',
   'file-name-heading',
+  // makes a random id, so its output differs on every run
+  'yaml-uid',
 ]);
 
 sortRules();
