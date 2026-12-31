@@ -278,6 +278,25 @@ ruleTest({
         ![](<./a  b.md>)
       `,
     },
+    {
+      testName: 'Multiple spaces on both sides of a single character are removed',
+      before: dedent`
+        This is  a  test with  1  +  2   =   3
+        ${''}
+        > Quote with  a  single character
+        ${''}
+        - List item with  a  single character
+        - [ ] Task with  a  single character
+      `,
+      after: dedent`
+        This is a test with 1 + 2 = 3
+        ${''}
+        > Quote with a single character
+        ${''}
+        - List item with a single character
+        - [ ] Task with a single character
+      `,
+    },
   ],
 });
 
