@@ -10,7 +10,7 @@ import RemoveYamlKeys from '../src/rules/remove-yaml-keys';
 import ProperEllipsis from '../src/rules/proper-ellipsis';
 import RemoveMultipleSpaces from '../src/rules/remove-multiple-spaces';
 import StrongStyle from '../src/rules/strong-style';
-import { runCustomCommands, runCustomRegexReplacement, runRulesInBatches } from '../src/rules-runner/rules-runner';
+import { createRunLinterRulesOptions, exceedsMaximumLineNumber, lintText, runCustomCommands, runCustomRegexReplacement, runRulesInBatches } from '../src/rules-runner/rules-runner';
 
 describe('settings enablement before batch barriers', () => {
   afterEach(() => {
@@ -339,6 +339,24 @@ const customReplaceTestCases: CustomReplaceTestCase[] = [
 ];
 
 describe('Rules Runner', () => {
+  it('skips files with more lines than the configured maximum', () => {
+    expect(exceedsMaximumLineNumber('first\nsecond\nthird', 2)).toBe(true);
+    expect(exceedsMaximumLineNumber('first\nsecond\n', 2)).toBe(false);
+    expect(exceedsMaximumLineNumber('first\nsecond', 0)).toBe(false);
+  });
+
+  it('marks runOptions as skipped when lintText exceeds maximumLineNumber', () => {
+    const settings = JSON.parse(JSON.stringify(DEFAULT_SETTINGS)) as LinterSettings;
+    settings.maximumLineNumber = 2;
+    settings.customRegexes = [
+      { label: 'replace first', find: 'first', replace: 'FIRST', flags: 'g', enabled: true },
+    ];
+    const runOptions = createRunLinterRulesOptions('first\nsecond\nthird', null, 'en', settings, new Map());
+
+    expect(lintText(runOptions)).toBe('first\nsecond\nthird');
+    expect(runOptions.skipFile).toBe(true);
+  });
+
   describe.each([
     ['HTML', '<!-- linter-disable -->', '<!-- linter-enable -->'],
     ['Obsidian', '%% linter-disable %%', '%% linter-enable %%'],
