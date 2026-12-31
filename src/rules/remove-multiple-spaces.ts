@@ -23,13 +23,14 @@ export default class RemoveMultipleSpaces extends RuleBuilder<RemoveMultipleSpac
     return RemoveMultipleSpacesOptions;
   }
   apply(text: string, options: RemoveMultipleSpacesOptions, protectedRanges: ProtectedRanges): string {
+    // The character after the spaces is only looked at, so it can also be the one before the next spaces.
     const replaceSpaces = (match: RegExpMatchArray, startIndex: number): textReplacement => ({
       startIndex: startIndex + match[1].length,
-      endIndex: startIndex + match[0].length - match[3].length,
+      endIndex: startIndex + match[0].length,
       value: ' ',
     });
     const replacements = collectUnprotectedRegexReplacements(
-        text, /(?!^>)([^\s])( ){2,}([^\s])/gm,
+        text, /(?!^>)([^\s])( ){2,}(?=[^\s])/gm,
         protectedRanges.combinedWith([IgnoreTypes.list]), {editRange: replaceSpaces, guardRange: replaceSpaces},
     );
 
@@ -47,7 +48,7 @@ export default class RemoveMultipleSpaces extends RuleBuilder<RemoveMultipleSpac
       }
 
       replacements.push(...collectUnprotectedRegexReplacements(
-          text.substring(startIndex, position.end.offset), /([^\s])( ){2,}([^\s])/gm,
+          text.substring(startIndex, position.end.offset), /([^\s])( ){2,}(?=[^\s])/gm,
           protectedRanges, {editRange: replaceSpaces, guardRange: replaceSpaces}, startIndex,
       ));
     }
