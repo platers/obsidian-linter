@@ -1,5 +1,6 @@
 import {getTextInLanguage, localeMap, setLanguage} from '../src/lang/helpers';
 import {getString} from '../src/utils/nested-keyof';
+import {DISABLED_RULES_KEY} from '../src/utils/yaml';
 
 describe.each(Object.keys(localeMap))('invariant error localization in %s', (language) => {
   beforeEach(() => setLanguage(language));
@@ -14,5 +15,13 @@ describe.each(Object.keys(localeMap))('invariant error localization in %s', (lan
   ] as const)('resolves %s to its translation or English fallback', (key, expected) => {
     const translation = getString(localeMap[language], key);
     expect(getTextInLanguage(key)).toBe(translation || expected);
+  });
+});
+
+describe('zh-TW frontmatter key names', () => {
+  it('names the literal keys that get moved instead of translating them', () => {
+    const message = getString(localeMap['zh-TW'], 'commands.migrate-old-frontmatter-keys.start-message');
+    expect(message).toContain('linter-yaml-title-alias');
+    expect(message).toContain(DISABLED_RULES_KEY);
   });
 });
