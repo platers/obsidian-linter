@@ -18,7 +18,7 @@ ruleTest({
     {
       testName: 'Uppercases heading text without changing ignored constructs or expanding their casing',
       before: '# straße `mixed ß` [[mixed]] [mixed](url) #mixed',
-      after: '# STRASSE `mixed ß` [[mixed]] [mixed](url) #mixed',
+      after: '# STRASSE `mixed ß` [[mixed]] [MIXED](url) #mixed',
       options: { style: 'ALL CAPS' },
     },
     {
@@ -272,6 +272,82 @@ ruleTest({
       options: {
         style: 'Title Case',
       },
+    },
+    { // accounts for https://github.com/platers/obsidian-linter/issues/1117
+      testName: 'Capitalizes link display text with ALL CAPS while preserving destinations, bare wiki links, embeds, and inline code',
+      before: dedent`
+        # hello [world](https://example.com) and [again](https://example.org/Path_(1))
+        # hello [[my-page|my world]] and [[bare-page]]
+        # hello ![[image.png]] ![[image.png|caption]] ![alt text](img.png)
+        # straße [\`code\` straße](https://example.com/straße) [[page|\`code\` straße]]
+        # [[1] hello](https://example.com) and [hello \\[world\\]](https://example.com)
+      `,
+      after: dedent`
+        # HELLO [WORLD](https://example.com) AND [AGAIN](https://example.org/Path_(1))
+        # HELLO [[my-page|MY WORLD]] AND [[bare-page]]
+        # HELLO ![[image.png]] ![[image.png|caption]] ![alt text](img.png)
+        # STRASSE [\`code\` STRASSE](https://example.com/straße) [[page|\`code\` STRASSE]]
+        # [[1] HELLO](https://example.com) AND [HELLO \\[WORLD\\]](https://example.com)
+      `,
+      options: { style: 'ALL CAPS' },
+    },
+    { // accounts for https://github.com/platers/obsidian-linter/issues/1117
+      testName: 'Capitalizes link display text with Title Case while preserving targets, embeds, suffixes, and complex destinations',
+      before: dedent`
+        # [the world](https://example.com) of [the rings](https://example.org)
+        # hello [[my-page|the world]] and [[my-page|iPhone app]]
+        # [[Book]] of the world
+        # ![[image.png|caption]] hello ![alt text](<my image.png>) [world](<my (page).md>)
+        # [hello](https://en.wikipedia.org/wiki/Markdown_(markup_language)) and [world](https://example.com "title with ) paren")
+        # [[note|cat]]s and [link](https://example.com)'s guide
+        # \\[not\\](https://example.com) \\\\[real link](https://example.com) and [[|not a wiki link]]
+      `,
+      after: dedent`
+        # [The World](https://example.com) of [the Rings](https://example.org)
+        # Hello [[my-page|the World]] and [[my-page|iPhone App]]
+        # [[Book]] of the World
+        # ![[image.png|caption]] Hello ![alt text](<my image.png>) [World](<my (page).md>)
+        # [Hello](https://en.wikipedia.org/wiki/Markdown_(markup_language)) and [World](https://example.com "title with ) paren")
+        # [[note|Cat]]s and [Link](https://example.com)'s Guide
+        # \\[not\\](https://example.com) \\\\[Real Link](https://example.com) and [[|not a Wiki link]]
+      `,
+      options: { style: 'Title Case' },
+    },
+    { // accounts for https://github.com/platers/obsidian-linter/issues/1117
+      testName: 'Capitalizes first letter across regular text, link display text, bare wiki links, and embeds',
+      before: dedent`
+        # [hello](https://example.com) world
+        # [[page|hello world]] again
+        # [[docker]] world
+        # [[2024-01-01]] world
+        # 1. [hello](https://example.com) world
+        # ![[image.png]] hello world
+        # [![alt](img.png) hello](https://example.com) world
+      `,
+      after: dedent`
+        # [Hello](https://example.com) world
+        # [[page|Hello world]] again
+        # [[docker]] world
+        # [[2024-01-01]] World
+        # 1. [Hello](https://example.com) world
+        # ![[image.png]] Hello world
+        # [![alt](img.png) Hello](https://example.com) world
+      `,
+      options: { style: 'First letter', ignoreCasedWords: true },
+    },
+    { // accounts for https://github.com/platers/obsidian-linter/issues/1117
+      testName: 'Lowercases subsequent words in link display text when ignore cased words is disabled',
+      before: dedent`
+        # [hello World](https://example.com) Again
+        # hello [World](https://example.com) And [[page|iPhone Case]]
+        # [[Docker]] World
+      `,
+      after: dedent`
+        # [Hello world](https://example.com) again
+        # Hello [world](https://example.com) and [[page|iPhone case]]
+        # [[Docker]] world
+      `,
+      options: { style: 'First letter', ignoreCasedWords: false },
     },
   ],
 });

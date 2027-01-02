@@ -2,13 +2,109 @@ import { Options, RuleType } from '../rules';
 import RuleBuilder, { BooleanOptionBuilder, DropdownOptionBuilder, ExampleBuilder, OptionBuilderBase, ListItemOptionBuilder, TextOptionBuilder } from './rule-builder';
 import dedent from 'ts-dedent';
 import { IgnoreTypes } from '../utils/ignore-types';
-import { allHeadersRegex, escapeRegExp, whitespaceSplitterRegex } from '../utils/regex';
+import { DocumentProjection, ProjectionReplacement } from '../utils/document-projection';
+import { getPositions, MDAstTypes } from '../utils/mdast';
+import { allHeadersRegex, escapeRegExp, unicodeLetterRegex, whitespaceSplitterRegex, wikiLinkRegex } from '../utils/regex';
 import { ProtectedRanges } from '../utils/protected-ranges';
 import { textReplacement } from '../utils/strings';
 import { applyNonOverlappingReplacements } from '../utils/text-edits';
 import { noWhitespace } from '../utils/validation';
 
 type Style = 'Title Case' | 'ALL CAPS' | 'First letter';
+
+type HeadingLink = { start: number, end: number, labelStart?: number, labelEnd?: number, hasWord?: boolean };
+
+function findMarkdownLabelEnd(text: string, start: number, end: number): number {
+  let depth = 1;
+  for (let i = start + 1; i < end; i++) {
+    if (text[i] === '\\') {
+      i++;
+    } else if (text[i] === '[') {
+      depth++;
+    } else if (text[i] === ']' && --depth === 0) {
+      return i;
+    }
+  }
+  return -1;
+}
+
+function getProjectedMarkdownLinks(text: string, projection: DocumentProjection): HeadingLink[] {
+  const links: HeadingLink[] = [];
+  for (const position of getPositions(MDAstTypes.Link, text)) {
+    const start = projection.sourceToProjection(position.start.offset);
+    const end = projection.sourceToProjection(position.end.offset);
+    if (start === undefined || end === undefined || projection.isToken(start) ||
+        projection.text[start] !== '[' || projection.text[end - 1] !== ')') {
+      continue;
+    }
+    const labelEnd = findMarkdownLabelEnd(projection.text, start, end);
+    if (labelEnd !== -1 && projection.text[labelEnd + 1] === '(') {
+      links.push({ start, end, labelStart: start + 1, labelEnd });
+    }
+  }
+  return links;
+}
+
+// Replace link syntax (and non-editable links/embeds) with protected whitespace/word tokens so the
+// existing heading capitalization logic runs directly on link display text without touching targets.
+function projectHeadingLinks(
+  headerText: string,
+  headingOffset: number,
+  markdownLinks: HeadingLink[],
+  maskSuffix: boolean,
+): DocumentProjection | null {
+  const links: HeadingLink[] = markdownLinks
+    .filter((link) => link.start >= headingOffset && link.end <= headingOffset + headerText.length)
+    .map((link) => ({
+      start: link.start - headingOffset,
+      end: link.end - headingOffset,
+      labelStart: link.labelStart - headingOffset,
+      labelEnd: link.labelEnd - headingOffset,
+    }));
+
+  for (const wikiMatch of headerText.matchAll(wikiLinkRegex)) {
+    const start = wikiMatch.index;
+    const end = start + wikiMatch[0].length;
+    let backslashes = 0;
+    while (start > backslashes && headerText[start - 1 - backslashes] === '\\') {
+      backslashes++;
+    }
+    if (backslashes % 2 === 1 || links.some((link) => start < link.end && end > link.start)) {
+      continue;
+    }
+    if (wikiMatch[1] === '!') {
+      links.push({ start, end });
+    } else if (wikiMatch[3]) {
+      links.push({ start, end, labelStart: start + 2 + wikiMatch[2].length + 1, labelEnd: end - 2 });
+    } else {
+      links.push({ start, end, hasWord: unicodeLetterRegex.test(wikiMatch[2]) });
+    }
+  }
+  if (links.length === 0) {
+    return null;
+  }
+
+  links.sort((a, b) => a.start - b.start);
+  const replacements: ProjectionReplacement[] = [];
+  for (let i = 0; i < links.length; i++) {
+    const link = links[i];
+    const nextStart = i + 1 < links.length ? links[i + 1].start : headerText.length;
+    const hasLabel = link.labelStart !== undefined && link.labelEnd !== undefined && link.labelEnd > link.labelStart;
+    let closeEnd = link.end;
+    if (maskSuffix && (hasLabel || link.hasWord !== undefined)) {
+      while (closeEnd < nextStart && !/[\s[\]()]/.test(headerText[closeEnd])) {
+        closeEnd++;
+      }
+    }
+    if (hasLabel) {
+      replacements.push({ startIndex: link.start, endIndex: link.labelStart, token: ' ' });
+      replacements.push({ startIndex: link.labelEnd, endIndex: closeEnd, token: ' ' });
+    } else {
+      replacements.push({ startIndex: link.start, endIndex: closeEnd, token: link.hasWord ? ' a ' : ' ' });
+    }
+  }
+  return new DocumentProjection(headerText, replacements);
+}
 
 class CapitalizeHeadingsOptions implements Options {
   style?: Style = 'Title Case';
@@ -326,7 +422,7 @@ export default class CapitalizeHeadings extends RuleBuilder<CapitalizeHeadingsOp
       descriptionKey: 'rules.capitalize-headings.description',
       type: RuleType.HEADING,
       hasSpecialExecutionOrder: true, // this is meant to run at the end after all headers have been updated, added, or removed from the file
-      ruleIgnoreTypes: [IgnoreTypes.code, IgnoreTypes.inlineCode, IgnoreTypes.yaml, IgnoreTypes.link, IgnoreTypes.wikiLink, IgnoreTypes.tag],
+      ruleIgnoreTypes: [IgnoreTypes.code, IgnoreTypes.inlineCode, IgnoreTypes.yaml, IgnoreTypes.image, IgnoreTypes.tag],
     });
   }
   get OptionsClass(): new () => CapitalizeHeadingsOptions {
@@ -335,14 +431,25 @@ export default class CapitalizeHeadings extends RuleBuilder<CapitalizeHeadingsOp
   apply(text: string, options: CapitalizeHeadingsOptions, protectedRanges: ProtectedRanges): string {
     const projection = protectedRanges.projection();
     const replacements: textReplacement[] = [];
+    let markdownLinks: HeadingLink[] | undefined;
     for (const match of projection.text.matchAll(allHeadersRegex)) {
       // skip empty headers as there is nothing to capitalize (see https://github.com/platers/obsidian-linter/issues/1531)
       if (!match[4] || match[4].trim() == '') {
-        continue
+        continue;
       }
 
+      const headingMarkdownLinks = match[4].includes('](') ? (markdownLinks ??= getProjectedMarkdownLinks(text, projection)) : [];
+      const view = match[4].includes('[[') || headingMarkdownLinks.length > 0
+        ? projectHeadingLinks(match[0], match.index, headingMarkdownLinks, options.style !== 'ALL CAPS')
+        : null;
+      const headerText = view ? view.text : match[0];
+
       const addReplacement = (startIndex: number, endIndex: number, value: string) => {
-        const range = projection.editRangeToSource({ startIndex: match.index + startIndex, endIndex: match.index + endIndex });
+        const mapped = view ? view.editRangeToSource({ startIndex, endIndex }) : { startIndex, endIndex };
+        if (!mapped) {
+          return;
+        }
+        const range = projection.editRangeToSource({ startIndex: match.index + mapped.startIndex, endIndex: match.index + mapped.endIndex });
         if (range && text.substring(range.startIndex, range.endIndex) !== value) {
           replacements.push({ ...range, value });
         }
@@ -351,15 +458,15 @@ export default class CapitalizeHeadings extends RuleBuilder<CapitalizeHeadingsOp
         // Case conversion can expand a character (ß -> SS). Never uppercase protected text,
         // including tokens that the old case-insensitive restore would have restored unchanged.
         let offset = 0;
-        for (const character of match[0]) {
+        for (const character of headerText) {
           addReplacement(offset, offset + character.length, character.toUpperCase());
           offset += character.length;
         }
         continue;
       }
 
-      const words = [...match[0].matchAll(whitespaceSplitterRegex)];
-      const capitalizedWords = this.capitalizeHeading(match[0], options).split(' ');
+      const words = [...headerText.matchAll(whitespaceSplitterRegex)];
+      const capitalizedWords = this.capitalizeHeading(headerText, options).split(' ');
       let cursor = 0;
       for (let index = 0; index < words.length; index++) {
         const word = words[index];
@@ -367,7 +474,7 @@ export default class CapitalizeHeadings extends RuleBuilder<CapitalizeHeadingsOp
         addReplacement(word.index, word.index + word[0].length, capitalizedWords[index]);
         cursor = word.index + word[0].length;
       }
-      addReplacement(cursor, match[0].length, '');
+      addReplacement(cursor, headerText.length, '');
     }
     return applyNonOverlappingReplacements(text, replacements);
   }
